@@ -1,8 +1,9 @@
 --=====================================================================================
 -- RGX | Terrain Type Display (WoW Forever only, Interface 16001)
 --
--- Shows which Forever biome(s) you are standing in, so biome-synergy items and
--- abilities can be used deliberately instead of by guesswork.
+-- Shows which Forever biome(s) you are standing in, so biome-synergy gear
+-- (mostly trinkets whose effect amplifies in a matching biome) can be chosen
+-- deliberately instead of by guesswork.
 --
 -- Why this exists / how detection works:
 -- WoW Forever has no biome API. In the pinned Forever 1.60.1 UI source

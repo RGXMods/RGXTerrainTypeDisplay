@@ -2,7 +2,7 @@
 
 **Forever-only addon. Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the World of Warcraft: Forever client (Interface 16001).**
 
-WoW Forever adds items and abilities that only work — or work better — in the right kind of place: a Marsh item in the Swamp of Sorrows, a Snowy item in Winterspring, a City item in Stormwind. The game never tells you which biome you are standing in, so players end up guessing. RGX | Terrain Type Display puts the answer on screen: one small, movable frame showing every biome active where you stand, updated the moment you cross a zone or subzone border.
+WoW Forever's biome system is gear itemization: many items, mostly trinkets, have their power amplified when worn in a matching biome — a Marsh trinket in the Swamp of Sorrows, a Snowy item in Winterspring, a City item in Stormwind. Blizzard describes a biome as "a group of zones, dungeons, raids, and battlegrounds that share the same terrain type", and there is no in-game signal for which biome you are currently in. RGX | Terrain Type Display puts the answer on screen: one small, movable frame showing every biome active where you stand, updated the moment you cross a zone or subzone border.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -49,7 +49,7 @@ Forever exposes **no biome API** to addons. In the pinned Forever 1.60.1 client 
 Limits, honestly:
 
 - The shipped table matches **English place names**. On a non-English client the names differ and the table mostly will not match — use `/ttd set` / `/ttd setzone` to bind places you frequent. (A locale-independent area-ID table generated from the client DB2s is planned; see the GitLab issue.)
-- The table is transcribed from public Forever guides for patch 1.60.1 (below). Blizzard patches can add or re-biome areas; bindings are the self-repair tool until the table is refreshed.
+- The table is transcribed from public Forever guides for patch 1.60.1 (below). Blizzard patches can add or re-biome areas; bindings are the self-repair tool until the table is refreshed. Volcanic currently has no confirmed areas in the guides (one Volcanic item, no mapped location yet) — it appears only via keyword guess or your own bindings, which is correct until a Volcanic area is confirmed.
 - Sub-biome precision is zone/subzone-level. Standing in a forest clearing inside a Desert zone still reads the zone's biomes unless that clearing is its own named subzone — bind it with `/ttd set` if it matters.
 
 ## Competitor research (Dec 2026)
