@@ -1,0 +1,14 @@
+# RGXTerrainTypeDisplay Package Metadata
+package-as: RGXTerrainTypeDisplay
+
+license: LICENSE
+
+ignore:
+  - .gitignore
+  - README.md
+  - AGENTS.md
+  - docs
+  - tests
+  - tools
+  - research_notes
+  - reports

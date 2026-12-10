@@ -1,0 +1,4 @@
+graphify-out/
+.claude/
+.playwright-mcp/
+*.log
