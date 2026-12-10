@@ -526,10 +526,6 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         poll = { 0.5, function(self) self:Refresh() end },
     },
 
-    onSwitch = function(self)
-        self:Refresh()
-    end,
-
     onInit = function(self)
         self.Terrain = Terrain
         self._customZones = {}
@@ -1030,6 +1026,8 @@ function addon:BuildGeneralTab(frame)
             self.db.layout = value
             self:Refresh()
         end,
+        triggerStyle = "retail",
+        buttonWidth = 220,
     })
     layoutCard.flow:Add(dropdown, { fill = true })
     local note = UI:CreateLabel(layoutCard.content, {
@@ -1061,7 +1059,7 @@ function addon:BuildGeneralTab(frame)
     })
     frameCard.flow:Add(reset)
 
-    local sampleCard = addCard(1, "Live display sample")
+    local sampleCard = addCard(2, "Live display sample")
     local sample = CreateFrame("Frame", nil, sampleCard.content, "BackdropTemplate")
     sample:SetSize(280, 64)
     local opts = {
@@ -1081,7 +1079,7 @@ function addon:BuildGeneralTab(frame)
         card:AutoHeight()
     end
     for _, flow in ipairs(flows) do flow:Apply() end
-    frame:SetContentHeight(610)
+    frame:SetContentHeight(540)
 end
 
 function addon:DiagnosticsText()
@@ -1182,6 +1180,7 @@ function addon:BuildOptionsPanel()
     end
     if self.db.OnProfileChanged then
         self.db:OnProfileChanged(function()
+            self:Refresh()
             if self.panel then
                 self.panel:InvalidateAllTabs()
                 self.panel:Refresh()
