@@ -332,6 +332,12 @@ local function widget()
             return function(self) self._shown = false end
         elseif key == "SetShown" then
             return function(self, shown) self._shown = shown and true or false end
+        elseif key == "SetSize" then
+            return function(self, w, h) self._sizeW, self._sizeH = w, h end
+        elseif key == "GetWidth" then
+            return function(self) return self._sizeW end
+        elseif key == "GetHeight" then
+            return function(self) return self._sizeH end
         end
         return function() end
     end })
@@ -384,6 +390,10 @@ check("HUD icon textures match resolved biomes",
     stubAddon._frame._tilePool[1]._icon.texturePath == Terrain.IconPath("city") and
     stubAddon._frame._tilePool[2]._icon.texturePath == Terrain.IconPath("underground") and
     stubAddon._frame._tilePool[3]._icon.texturePath == Terrain.IconPath("volcanic"))
+stubAddon.db.frameHeight = 240
+stubAddon:Refresh()
+check("frame height follows content rows, ignoring stale saved height",
+    stubAddon._frame._sizeH == 34)
 
 GetRealZoneText = function() return "Nowhere Land" end
 GetZoneText = function() return "Nowhere Land" end

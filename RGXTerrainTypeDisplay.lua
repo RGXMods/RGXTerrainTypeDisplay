@@ -877,7 +877,6 @@ function addon:BuildFrame()
         frame:StopMovingOrSizing()
         if type(self.db) == "table" then
             self.db.frameWidth = math.floor(frame:GetWidth() + 0.5)
-            self.db.frameHeight = math.floor(frame:GetHeight() + 0.5)
         end
         self:Refresh()
     end)
@@ -941,7 +940,10 @@ function addon:Refresh()
     local width = tonumber(self.db.frameWidth) or 260
     local _, _, requiredHeight = self:RenderTiles(frame, list, width, opts)
     if not frame._resizing then
-        frame:SetSize(width, math.max(tonumber(self.db.frameHeight) or 34, requiredHeight))
+        -- Height follows the wrapped rows; only the width is user-resized.
+        -- (Persisting a tall unlocked height would leave an empty strip
+        -- behind after relocking or widening the frame.)
+        frame:SetSize(width, math.max(34, requiredHeight))
     end
     self._lastReport, self._lastList, self._lastSource = gathered, list, source
 end
