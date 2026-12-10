@@ -48,12 +48,14 @@ GetZoneText = function() return "Test Zone" end
 GetSubZoneText = function() return "Grassy Subzone" end
 -- C_Map intentionally nil: name gathering must survive without it.
 
+local namespace = {}
+assert(loadfile("data/areas.lua"))("RGXTerrainTypeDisplay", namespace)
 local chunk, err = loadfile("RGXTerrainTypeDisplay.lua")
 if not chunk then
     print("FAIL load addon: " .. tostring(err))
     os.exit(1)
 end
-chunk()
+chunk("RGXTerrainTypeDisplay", namespace)
 
 check("contract opts captured", type(capturedOpts) == "table" and capturedOpts.brand == "58be81")
 local Terrain = stubAddon.Terrain
@@ -149,6 +151,176 @@ check("/ttd clear removes binding", stubAddon._customZones["Grassy Subzone"] == 
 
 stubAddon:HandleSlash("preview snowy")
 check("/ttd preview sets preview key", stubAddon._previewKey == "snowy")
+stubAddon._previewKey = nil
+
+-- --- Instance aliases and nested map/area resolution ---------------------------
+check("name normalisation drops The/punctuation",
+    Terrain.NormalizeName("  The Temple of Atal'Hakkar ") == "templeofatalhakkar")
+local alias = Terrain.LookupPlace("Sunken Temple")
+check("GetInstanceInfo Sunken Temple alias",
+    alias ~= nil and eqList(alias, "marsh", "haunted", "city"))
+alias = Terrain.LookupPlace("Ahn'Qiraj Temple")
+check("Ahn'Qiraj Temple alias", alias ~= nil and eqList(alias, "desert", "city"))
+
+local areaIndex = Terrain.BuildAreaNameIndex(function(areaID)
+    if areaID == 1584 then return "Blackrock Depths" end
+    if areaID == 25 then return "Blackrock Mountain" end
+    return nil
+end)
+local nested, nestedSource, nestedName = Terrain.FindKnownPlace({
+    { kind = "instance", name = "Blackrock Depths" },
+    { kind = "map", name = "Blackrock Depths" },
+    { kind = "parent map", name = "Blackrock Mountain" },
+}, areaIndex)
+check("known instance beats parent zone",
+    nestedSource == "instance" and nestedName == "Blackrock Depths" and
+    eqList(nested, "city", "underground", "volcanic"))
+
+areaIndex = Terrain.BuildAreaNameIndex(function(areaID)
+    if areaID == 1584 then return "Tiefen" end
+    return nil
+end)
+local localized = Terrain.LookupPlace("Tiefen", areaIndex)
+check("localized area-ID name resolves without English table",
+    localized ~= nil and eqList(localized, "underground", "volcanic", "city"))
+
+local resolved, resolveSource = Terrain.Resolve({
+    customMap = { "snowy" }, customInstance = { "haunted" }, place = { "city" },
+})
+check("map binding beats instance and shipped place",
+    eqList(resolved, "snowy") and resolveSource == "your /ttd setmap")
+resolved, resolveSource = Terrain.Resolve({
+    customSubzone = { "forest" }, customMap = { "snowy" }, customInstance = { "haunted" },
+})
+check("named wing binding beats broader map binding",
+    eqList(resolved, "forest") and resolveSource == "your /ttd set")
+resolved, resolveSource = Terrain.Resolve({
+    customInstance = { "haunted" }, place = { "city" },
+})
+check("instance binding beats shipped place",
+    eqList(resolved, "haunted") and resolveSource == "your /ttd setinstance")
+
+local iconPaths = {}
+local iconFiles = true
+for biome in pairs(Terrain.BIOMES) do
+    local path = Terrain.IconPath(biome)
+    iconPaths[path] = true
+    local file = io.open("media/icons/" .. biome .. ".tga", "rb")
+    if not file then iconFiles = false else file:close() end
+end
+local iconPathCount = 0
+for _ in pairs(iconPaths) do iconPathCount = iconPathCount + 1 end
+check("all 10 biome icon paths are distinct", iconPathCount == 10)
+check("all 10 biome TGA files exist", iconFiles)
+check("unknown icon has a safe fallback",
+    Terrain.IconPath(nil) == "Interface\\Icons\\INV_Misc_QuestionMark")
+
+-- --- Full nested runtime collector ---------------------------------------------
+GetRealZoneText = function() return "Blackrock Mountain" end
+GetZoneText = function() return "Blackrock Mountain" end
+GetSubZoneText = function() return "" end
+GetMinimapZoneText = function() return "Blackrock Depths" end
+IsInInstance = function() return true, "party" end
+GetInstanceInfo = function()
+    return "Blackrock Depths", "party", 1, "5 Player", 5, 0, false, 230, 5
+end
+C_Map = {
+    GetBestMapForUnit = function() return 1234 end,
+    GetMapInfo = function(id)
+        if id == 1234 then
+            return { mapID = 1234, name = "Blackrock Depths", mapType = 4, parentMapID = 100 }
+        elseif id == 100 then
+            return { mapID = 100, name = "Blackrock Mountain", mapType = 3, parentMapID = 0 }
+        end
+        return nil
+    end,
+    GetAreaInfo = function(id)
+        if id == 1584 then return "Blackrock Depths" end
+        if id == 25 then return "Blackrock Mountain" end
+        return nil
+    end,
+}
+stubAddon._customZones = {}
+stubAddon._areaNameIndex = nil
+local runtime = stubAddon:GatherSignals()
+local runtimeList = Terrain.Resolve(runtime.signals)
+check("runtime keeps instanceID and uiMapID distinct",
+    runtime.instanceID == 230 and runtime.mapID == 1234)
+check("runtime map chain includes dungeon and parent",
+    #runtime.mapChain == 2 and runtime.mapChain[2].name == "Blackrock Mountain")
+check("runtime nested instance resolves with DB2 volcanic data",
+    runtime.placeName == "Blackrock Depths" and
+    eqList(runtimeList, "city", "underground", "volcanic"))
+GetMinimapZoneText = function() return "Blackrock Mountain" end
+local parentNamed = stubAddon:GatherSignals()
+local parentNamedList = Terrain.Resolve(parentNamed.signals)
+check("minimap repeating parent zone cannot override instance",
+    parentNamed.placeName == "Blackrock Depths" and
+    eqList(parentNamedList, "city", "underground", "volcanic"))
+GetMinimapZoneText = function() return "Blackrock Depths" end
+
+stubAddon:HandleSlash("setmap snowy")
+check("/ttd setmap binds exact uiMapID",
+    stubAddon._customZones["map:1234"] ~= nil and
+    eqList(stubAddon._customZones["map:1234"], "snowy"))
+stubAddon:HandleSlash("setinstance haunted")
+check("/ttd setinstance binds GetInstanceInfo ID",
+    stubAddon._customZones["instance:230"] ~= nil and
+    eqList(stubAddon._customZones["instance:230"], "haunted"))
+
+-- --- Default anchor and changing icon widgets ----------------------------------
+local function widget()
+    local w = { points = {}, scripts = {} }
+    setmetatable(w, { __index = function(self, key)
+        if key == "_biome" or key == "_source" then return nil end
+        if key == "SetPoint" then
+            return function(self, ...)
+                self.points[#self.points + 1] = { ... }
+            end
+        elseif key == "GetPoint" then
+            return function(self)
+                local p = self.points[#self.points] or {}
+                return p[1], p[2], p[3], p[4], p[5]
+            end
+        elseif key == "CreateFontString" or key == "CreateTexture" then
+            return function() return widget() end
+        elseif key == "SetScript" then
+            return function(self, name, fn) self.scripts[name] = fn end
+        elseif key == "SetTexture" then
+            return function(self, path) self.texturePath = path end
+        end
+        return function() end
+    end })
+    return w
+end
+CreateFrame = function() return widget() end
+stubAddon.db = {}
+stubAddon:BuildFrame()
+local defaultPoint = stubAddon._frame.points[1]
+check("fresh frame defaults to top middle",
+    defaultPoint[1] == "TOP" and defaultPoint[2] == UIParent and
+    defaultPoint[3] == "TOP" and defaultPoint[4] == 0 and defaultPoint[5] == -24)
+
+stubAddon.db = { framePoint = "CENTER", frameX = 15, frameY = -30 }
+stubAddon:BuildFrame()
+local savedPoint = stubAddon._frame.points[1]
+check("saved frame position beats top-middle default",
+    savedPoint[1] == "CENTER" and savedPoint[4] == 15 and savedPoint[5] == -30)
+
+stubAddon.db = { enabled = true, showSubzone = true, scale = 100, opacity = 100 }
+stubAddon._customZones = {}
+stubAddon._areaNameIndex = nil
+stubAddon:BuildFrame()
+stubAddon:Refresh()
+check("HUD shows three changing biome icons for nested instance",
+    stubAddon._icons[1]._biome == "city" and
+    stubAddon._icons[2]._biome == "underground" and
+    stubAddon._icons[3]._biome == "volcanic" and
+    stubAddon._icons[4]._biome == nil)
+check("HUD icon textures match resolved biomes",
+    stubAddon._icons[1]._texture.texturePath == Terrain.IconPath("city") and
+    stubAddon._icons[2]._texture.texturePath == Terrain.IconPath("underground") and
+    stubAddon._icons[3]._texture.texturePath == Terrain.IconPath("volcanic"))
 
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures > 0 and 1 or 0)

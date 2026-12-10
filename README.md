@@ -6,16 +6,17 @@ WoW Forever's biome system is gear itemization: many items, mostly trinkets, hav
 
 ```
 ┌──────────────────────────────────────────────┐
-│ RGX | TERRAIN                                │
-│ Forest + Mountain + Snowy                    │
-│ Dun Morogh                                   │
+│         [Forest] [Mountain] [Snowy]          │
+│         Forest + Mountain + Snowy            │
+│                  Dun Morogh                  │
 └──────────────────────────────────────────────┘
 ```
 
 ## Features
 
-- **All active biomes, not just one.** Forever zones are multi-biome (Dun Morogh is Forest, Mountain *and* Snowy; Undercity is Wasteland, Haunted, City and Underground). The frame shows the full list, colour-coded by the primary biome.
-- **The full Forever biome taxonomy:** Forest, Marsh, Wasteland, Desert, Snowy, Mountain, Haunted, Underground, Volcanic, City.
+- **All active biomes, not just one.** Forever zones are multi-biome (Dun Morogh is Forest, Mountain *and* Snowy; Undercity is Wasteland, Haunted, City and Underground). The frame shows an original icon for every active biome, colour-coded by the primary biome.
+- **Top-center by default.** Drag the icon row anywhere and lock it in place; an existing saved position is never reset by an update.
+- **The full Forever biome taxonomy:** Forest, Marsh, Wasteland, Desert, Snowy, Mountain, Haunted, Underground, Volcanic, City — each with its own 64×64 TGA icon.
 - **Instant updates** on zone/subzone changes, plus a 0.5s poll for border crossings the events miss.
 - **Swimming / Flying overlay** — the one live terrain signal the client exposes (`IsSwimming` / `IsFlying`), debounced so wading at a shoreline does not flicker the display.
 - **Movable, lockable, scalable frame** with an opacity control. Position, scale and settings persist.
@@ -30,6 +31,8 @@ WoW Forever's biome system is gear itemization: many items, mostly trinkets, hav
 | `/ttd debug` | Print exactly what the client reports here: zone, subzone, map ID, resolved biomes and which layer decided |
 | `/ttd set <biomes>` | Bind the current **subzone** (e.g. `/ttd set haunted, underground`) |
 | `/ttd setzone <biomes>` | Bind the whole current **zone** |
+| `/ttd setmap <biomes>` | Bind the exact current **UI map/floor** (useful for unnamed wings) |
+| `/ttd setinstance <biomes>` | Bind the whole current **dungeon/raid** by its instance ID |
 | `/ttd clear` | Remove the binding for the place you are standing in |
 | `/ttd preview <biome>` | Show a biome for 10 seconds (handy for checking colours) |
 | `/ttd help` | List commands in chat |
@@ -40,17 +43,17 @@ Biome words accept the guide naming variants too: `grassland` = Forest, `swamp` 
 
 Forever exposes **no biome API** to addons. In the pinned Forever 1.60.1 client UI source (`Gethe/wow-ui-source` @ `733304d`, the 1.60.1.70450 build) there is no Terrain/Biome namespace in the generated API documentation at all — every Forever biome addon therefore works the same way this one does:
 
-1. Where you are, from `C_Map` / `GetZoneText()` / `GetSubZoneText()`.
-2. Matched against a shipped zone → biome(s) table. **Subzone beats zone**, because cities and special areas inside a zone often differ (Booty Bay is Forest/City inside Stranglethorn Vale, for example).
-3. Your own `/ttd set` bindings beat the shipped table.
-4. A conservative name-keyword guess (`Molten …` → Volcanic, `Frozen …` → Snowy) covers places missing from the table, and is labelled a guess in `/ttd debug`.
-5. `IsSwimming` / `IsFlying` are shown as a separate state line, never confused with a biome.
+1. Collect every useful identity: `GetRealZoneText()`, `GetZoneText()`, `GetSubZoneText()`, `GetMinimapZoneText()`, `GetInstanceInfo()` (instance name and ID), and `C_Map.GetBestMapForUnit()` plus a bounded `C_Map.GetMapInfo()` parent-chain walk. These are different identifier domains: an instance ID, a UI map ID and an area ID are never interchanged.
+2. Match the **most specific known place first**: subzone/minimap name, instance, current map, real zone, then parent maps. Blackrock Depths therefore does not collapse into Blackrock Mountain, and an instance alias such as “Sunken Temple” still finds “The Temple of Atal'Hakkar”.
+3. Merge in `data/areas.lua`, generated from the Forever DB2 `AreaGroupMember` and `AreaTable` exports. `C_Map.GetAreaInfo(areaID)` supplies each area's localized name, making the data locale-independent. This also adds DB2-backed Volcanic areas that early guides had not confirmed.
+4. Your own bindings beat shipped data: named subzone/wing > exact UI map > instance > zone. `/ttd set` picks a named subzone when available and the exact map otherwise; the explicit `setmap`, `setinstance` and `setzone` forms remove ambiguity.
+5. A conservative name-keyword guess covers unknown places, and `IsSwimming` / `IsFlying` remain separate debounced state text — never biomes. `/ttd debug` prints every identity, the map chain, matched area and winning source.
 
 Limits, honestly:
 
-- The shipped table matches **English place names**. On a non-English client the names differ and the table mostly will not match — use `/ttd set` / `/ttd setzone` to bind places you frequent. (A locale-independent area-ID table generated from the client DB2s is planned; see the GitLab issue.)
-- The table is transcribed from public Forever guides for patch 1.60.1 (below). Blizzard patches can add or re-biome areas; bindings are the self-repair tool until the table is refreshed. Volcanic currently has no confirmed areas in the guides (one Volcanic item, no mapped location yet) — it appears only via keyword guess or your own bindings, which is correct until a Volcanic area is confirmed.
-- Sub-biome precision is zone/subzone-level. Standing in a forest clearing inside a Desert zone still reads the zone's biomes unless that clearing is its own named subzone — bind it with `/ttd set` if it matters.
+- The English guide table is supplemented by 122 DB2-backed areas from build **1.60.1.71309**. New patches can still add areas or change area groups; regenerate `data/areas.lua` with `tools/generate_area_data.py` and fresh wago.tools CSVs.
+- The client has no current-area-ID or biome API. Localized area names are matched to the names the location APIs report, so an unnamed room with no matching area/map/instance identity cannot be inferred. Bind that wing with `/ttd set`, `/ttd setmap` or `/ttd setinstance` and check `/ttd debug`.
+- Multi-floor and nested maps are handled by parent traversal, but a whole-raid binding should not be used for a wing that differs from the rest of the raid. Use the wing's named subzone or exact UI map instead.
 
 ## Competitor research (Dec 2026)
 
@@ -60,9 +63,9 @@ Limits, honestly:
 - **BiomeBadges** (Gotxiko/BiomeBadges, CurseForge 1850757) — display-pure: biome icons down the minimap edge (Edit-Mode placed), weather badge opposite. English-name zone table from the conquestcapped area-bonus guide plus wago.tools-generated area IDs (build 1.60.1.71139) for language independence.
 - **Biome Trinkets** (worlund/biome-trinkets) — item-centric marks in a trinket-menu addon and tooltips, next-boss card, pre-pull warnings. Area lists generated from the 1.60.1.71309 DB tables — the most maintainable data pipeline of the three.
 
-What this addon takes from them: subzone>zone priority, multi-biome lists, debounced swim state, user overrides over shipped data, and the area-ID generation roadmap. Where it differs: one quiet combat-readable text frame instead of a window to manage, minimap-edge icons, or a trinket-menu dependency — and biome lines only, no gear swapping. If you want auto-swap, install Biome Ahead alongside; nothing here conflicts.
+What this addon takes from them: most-specific-place priority, multi-biome lists, debounced swim state, instance/map-parent identities, user overrides, and generated area-ID data. Where it differs: one quiet top-center combat-readable icon row instead of a window to manage, minimap-edge icons, or a trinket-menu dependency — and biome lines only, no gear swapping. If you want auto-swap, install Biome Ahead alongside; nothing here conflicts.
 
-Data sources for the shipped table: [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide) (patch 1.60.1, updated 2026-12-03) and conquestcapped's WoW Forever Area Bonuses guide (2026-12-02), cross-checked against the tables above. Game facts are re-expressed in this addon's own format; no competitor code or generated files are included.
+Data sources: [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide) (patch 1.60.1, updated 2026-12-03), conquestcapped's WoW Forever Area Bonuses guide (2026-12-02), and wago.tools DB2 `AreaGroupMember`/`AreaTable` exports for build 1.60.1.71309. Game facts are re-expressed by this addon's own generator; no competitor code, generated files or artwork are included. The ten biome icons are original Pillow-drawn shapes from `tools/generate_icons.py`.
 
 ## Installation
 
@@ -72,9 +75,9 @@ Data sources for the shipped table: [Wowhead — Biomes Overview Guide](https://
 
 ## Options
 
-- **Enable Addon** — show/hide the frame.
-- **Show Zone / Subzone Line** — the small place-name line under the biomes.
-- **Lock Frame** — stop dragging.
+- **Show terrain icons** — show/hide the HUD.
+- **Show current location** — the small place-name line under the icons.
+- **Lock icons in place** — stop dragging.
 - **Scale / Opacity** — frame size and background strength.
 
 ## Development
