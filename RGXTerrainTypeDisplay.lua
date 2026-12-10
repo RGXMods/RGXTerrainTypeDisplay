@@ -968,6 +968,10 @@ function addon:ResetDisplayDefaults()
     self.db.framePoint = nil
     self.db.frameX = nil
     self.db.frameY = nil
+    if self._frame then
+        self._frame:ClearAllPoints()
+        self._frame:SetPoint("TOP", UIParent, "TOP", 0, -24)
+    end
     self:Refresh()
     if self.panel then
         self.panel:InvalidateAllTabs()

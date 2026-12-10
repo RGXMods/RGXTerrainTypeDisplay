@@ -350,6 +350,11 @@ stubAddon:BuildFrame()
 local savedPoint = stubAddon._frame.points[1]
 check("saved frame position beats top-middle default",
     savedPoint[1] == "CENTER" and savedPoint[4] == 15 and savedPoint[5] == -30)
+stubAddon:ResetDisplayDefaults()
+local resetPoint = stubAddon._frame.points[#stubAddon._frame.points]
+check("reset restores the default top-center anchor",
+    resetPoint[1] == "TOP" and resetPoint[3] == "TOP" and
+    resetPoint[4] == 0 and resetPoint[5] == -24 and stubAddon.db.lockFrame == true)
 
 stubAddon.db = {}
 stubAddon:ApplyDbToFrame()
