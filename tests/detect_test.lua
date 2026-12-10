@@ -395,6 +395,21 @@ stubAddon:Refresh()
 check("frame height follows content rows, ignoring stale saved height",
     stubAddon._frame._sizeH == 34)
 
+stubAddon._sampleFrame = stubAddon._frame
+stubAddon._sampleCard = nil
+stubAddon._sampleFlows = nil
+stubAddon:RefreshSample(true)
+local sampleWidthFull = stubAddon._frame._sizeW
+stubAddon.db.showText = false
+stubAddon:RefreshSample(true)
+check("sample frame shrinks dynamically for icons-only style",
+    stubAddon._frame._sizeW < sampleWidthFull and stubAddon._frame._sizeH == 34)
+stubAddon.db.showText = true
+stubAddon.db.layout = "Vertical"
+stubAddon:RefreshSample(true)
+check("sample frame grows dynamically for vertical layout",
+    stubAddon._frame._sizeH == 64)
+
 GetRealZoneText = function() return "Nowhere Land" end
 GetZoneText = function() return "Nowhere Land" end
 GetSubZoneText = function() return "" end

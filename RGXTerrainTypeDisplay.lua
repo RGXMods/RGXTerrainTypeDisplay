@@ -813,6 +813,36 @@ function addon:RenderTiles(host, biomes, width, opts)
     return placements, requiredWidth, requiredHeight
 end
 
+-- The options live sample re-renders through the same tile renderer and its
+-- frame scales dynamically to the rendered tiles (no fixed-size empty box).
+function addon:RefreshSample(force)
+    local sample = self._sampleFrame
+    if not sample or type(self.db) ~= "table" then return end
+    local opts = {
+        showIcons = self.db.showIcons, showText = self.db.showText,
+        layout = self.db.layout, opacity = self.db.opacity,
+        biomeColors = self.db.biomeColors,
+        showBackground = self.db.showBackground,
+        showBorders = self.db.showBorders,
+        topOffset = 4,
+    }
+    local key = table.concat({
+        tostring(opts.showIcons), tostring(opts.showText), tostring(opts.layout),
+        tostring(opts.opacity), tostring(opts.biomeColors),
+        tostring(opts.showBackground), tostring(opts.showBorders),
+        tostring(self.db.scale),
+    }, "|")
+    if not force and key == self._sampleKey then return end
+    self._sampleKey = key
+    sample:SetScale((tonumber(self.db.scale) or 100) / 100)
+    local _, requiredWidth, requiredHeight = self:RenderTiles(sample, { "forest", "wasteland" }, 280, opts)
+    sample:SetSize(math.min(280, math.max(40, requiredWidth)), math.max(34, requiredHeight))
+    if self._sampleCard then self._sampleCard:AutoHeight() end
+    if self._sampleFlows then
+        for _, flow in ipairs(self._sampleFlows) do flow:Apply() end
+    end
+end
+
 function addon:SaveFramePosition()
     local frame = self._frame
     if not frame or type(self.db) ~= "table" then return end
@@ -911,6 +941,7 @@ end
 function addon:Refresh()
     local frame = self._frame
     if not frame then return end
+    if self._sampleFrame then self:RefreshSample() end
     if type(self.db) == "table" and self.db.enabled == false then
         frame:Hide()
         return
@@ -1068,23 +1099,16 @@ function addon:BuildGeneralTab(frame)
     local sampleCard = addCard(2, "Live display sample")
     local sample = CreateFrame("Frame", nil, sampleCard.content, "BackdropTemplate")
     sample:SetSize(280, 64)
-    local opts = {
-        showIcons = self.db.showIcons, showText = self.db.showText,
-        layout = self.db.layout, opacity = self.db.opacity,
-        biomeColors = self.db.biomeColors,
-        showBackground = self.db.showBackground,
-        showBorders = self.db.showBorders,
-        topOffset = 4,
-    }
-    local _, _, height = self:RenderTiles(sample, { "forest", "wasteland" }, 280, opts)
-    sample:SetHeight(math.max(34, height))
-    sample:SetScale((tonumber(self.db.scale) or 100) / 100)
+    self._sampleFrame = sample
+    self._sampleCard = sampleCard
+    self:RefreshSample(true)
     sampleCard.flow:Add(sample, { fill = true })
 
     for _, card in ipairs({ general, layoutCard, appearance, frameCard, sampleCard }) do
         card:AutoHeight()
     end
     for _, flow in ipairs(flows) do flow:Apply() end
+    self._sampleFlows = flows
     frame:SetContentHeight(540)
 end
 
