@@ -1,92 +1,122 @@
-# RGX | Terrain Type Display (WoW Forever)
+# RGX | Terrain Indicator!
 
-**Forever-only addon. Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the World of Warcraft: Forever client (Interface 16001).**
+**A compact, persistent terrain-buff indicator for World of Warcraft Forever.** Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the Forever client (Interface 16001).
 
-WoW Forever's biome system is gear itemization: many items, mostly trinkets, have their power amplified when worn in a matching biome — a Marsh trinket in the Swamp of Sorrows, a Snowy item in Winterspring, a City item in Stormwind. Blizzard describes a biome as "a group of zones, dungeons, raids, and battlegrounds that share the same terrain type", and there is no in-game signal for which biome you are currently in. RGX | Terrain Type Display puts the answer on screen: one small, movable frame showing every biome active where you stand, updated the moment you cross a zone or subzone border.
+Forever items and trinkets can gain power in particular biomes, but the game does not show which biome you are currently standing in. Terrain Indicator places one small buff-style tile on screen per active biome. Each tile identifies the terrain and confirms that terrain-dependent equipment bonuses keyed to it are eligible there.
+
+There are no notifications, minimap buttons, zone-title banners, equipment lists, or gear-swap features. The HUD is the whole product.
 
 ```
 ┌──────────────────────────────────────────────┐
-│         [Forest] [Mountain] [Snowy]          │
-│         Forest + Mountain + Snowy            │
-│                  Dun Morogh                  │
+│ [tree] Forest & Grassland  [cracks] Wasteland │
 └──────────────────────────────────────────────┘
 ```
 
-## Features
+## HUD
 
-- **All active biomes, not just one.** Forever zones are multi-biome (Dun Morogh is Forest, Mountain *and* Snowy; Undercity is Wasteland, Haunted, City and Underground). The frame shows an original icon for every active biome, colour-coded by the primary biome.
-- **Top-center by default.** Drag the icon row anywhere and lock it in place; an existing saved position is never reset by an update.
-- **The full Forever biome taxonomy:** Forest, Marsh, Wasteland, Desert, Snowy, Mountain, Haunted, Underground, Volcanic, City — each with its own 64×64 TGA icon.
-- **Instant updates** on zone/subzone changes, plus a 0.5s poll for border crossings the events miss.
-- **Swimming / Flying overlay** — the one live terrain signal the client exposes (`IsSwimming` / `IsFlying`), debounced so wading at a shoreline does not flicker the display.
-- **Movable, lockable, scalable frame** with an opacity control. Position, scale and settings persist.
-- **User bindings override everything:** if the shipped table is wrong or missing a place, bind it yourself in-game (`/ttd set`) and it wins over the shipped data, forever (saved).
-- **Minimap button** (opens options) and a branded options panel through RGX-Framework.
+- **One tile per active biome**, including multi-biome zones and instances.
+- **Icons and text** by default: original 18×18 biome icons, full biome names, biome-colored text.
+- **Compact dimensions:** 26px tile height, 4px padding and spacing, approximately 11px text.
+- **Top-center default position**, saved across reloads.
+- **Locked by default.** Unlock to drag and use the bottom-right resize handle; locking hides all editing chrome.
+- **Horizontal layout** wraps tiles within available width; **Vertical** uses one tile per row.
+- **50–200% scale** affects icons, text and spacing together.
+- **Background opacity** affects backgrounds only — icons and text stay fully opaque.
+- **Unknown terrain hides the HUD** instead of claiming a biome.
+- **Tile tooltips** show the full biome name and its equipment-bonus eligibility.
 
-## Commands
+### Display styles
 
-| Command | What it does |
-|---|---|
-| `/ttd` | Open the options panel |
-| `/ttd debug` | Print exactly what the client reports here: zone, subzone, map ID, resolved biomes and which layer decided |
-| `/ttd set <biomes>` | Bind the current **subzone** (e.g. `/ttd set haunted, underground`) |
-| `/ttd setzone <biomes>` | Bind the whole current **zone** |
-| `/ttd setmap <biomes>` | Bind the exact current **UI map/floor** (useful for unnamed wings) |
-| `/ttd setinstance <biomes>` | Bind the whole current **dungeon/raid** by its instance ID |
-| `/ttd clear` | Remove the binding for the place you are standing in |
-| `/ttd preview <biome>` | Show a biome for 10 seconds (handy for checking colours) |
-| `/ttd help` | List commands in chat |
+All styles use the same renderer and can be changed live:
 
-Biome words accept the guide naming variants too: `grassland` = Forest, `swamp` = Marsh, `cavern` = Underground, `ice`/`snow` = Snowy, `sand` = Desert, `jungle` = Forest, `lava`/`fire` = Volcanic.
-
-## How detection works (and its limits)
-
-Forever exposes **no biome API** to addons. In the pinned Forever 1.60.1 client UI source (`Gethe/wow-ui-source` @ `733304d`, the 1.60.1.70450 build) there is no Terrain/Biome namespace in the generated API documentation at all — every Forever biome addon therefore works the same way this one does:
-
-1. Collect every useful identity: `GetRealZoneText()`, `GetZoneText()`, `GetSubZoneText()`, `GetMinimapZoneText()`, `GetInstanceInfo()` (instance name and ID), and `C_Map.GetBestMapForUnit()` plus a bounded `C_Map.GetMapInfo()` parent-chain walk. These are different identifier domains: an instance ID, a UI map ID and an area ID are never interchanged.
-2. Match the **most specific known place first**: subzone/minimap name, instance, current map, real zone, then parent maps. Blackrock Depths therefore does not collapse into Blackrock Mountain, and an instance alias such as “Sunken Temple” still finds “The Temple of Atal'Hakkar”.
-3. Merge in `data/areas.lua`, generated from the Forever DB2 `AreaGroupMember` and `AreaTable` exports. `C_Map.GetAreaInfo(areaID)` supplies each area's localized name, making the data locale-independent. This also adds DB2-backed Volcanic areas that early guides had not confirmed.
-4. Your own bindings beat shipped data: named subzone/wing > exact UI map > instance > zone. `/ttd set` picks a named subzone when available and the exact map otherwise; the explicit `setmap`, `setinstance` and `setzone` forms remove ambiguity.
-5. A conservative name-keyword guess covers unknown places, and `IsSwimming` / `IsFlying` remain separate debounced state text — never biomes. `/ttd debug` prints every identity, the map chain, matched area and winning source.
-
-Limits, honestly:
-
-- The English guide table is supplemented by 122 DB2-backed areas from build **1.60.1.71309**. New patches can still add areas or change area groups; regenerate `data/areas.lua` with `tools/generate_area_data.py` and fresh wago.tools CSVs.
-- The client has no current-area-ID or biome API. Localized area names are matched to the names the location APIs report, so an unnamed room with no matching area/map/instance identity cannot be inferred. Bind that wing with `/ttd set`, `/ttd setmap` or `/ttd setinstance` and check `/ttd debug`.
-- Multi-floor and nested maps are handled by parent traversal, but a whole-raid binding should not be used for a wing that differs from the rest of the raid. Use the wing's named subzone or exact UI map instead.
-
-## Competitor research (Dec 2026)
-
-"TTD" in WoW addon land usually means Time-To-Die, and no terrain-display addon existed under that name — this one is named for the job, on purpose. The Forever biome-display field is three addons, all built on the same no-API reality:
-
-- **Biome Ahead** (lahume-wow/BiomeInfo) — the fullest: foldable window, per-biome/per-spec equipment auto-swap lists, monster/family synergy tables. Detection: `C_Map.GetAreaInfo` name→biome index over hardcoded area IDs, subzone over zone, `IsSwimming`/`IsMounted` polled at 0.5s with debounce.
-- **BiomeBadges** (Gotxiko/BiomeBadges, CurseForge 1850757) — display-pure: biome icons down the minimap edge (Edit-Mode placed), weather badge opposite. English-name zone table from the conquestcapped area-bonus guide plus wago.tools-generated area IDs (build 1.60.1.71139) for language independence.
-- **Biome Trinkets** (worlund/biome-trinkets) — item-centric marks in a trinket-menu addon and tooltips, next-boss card, pre-pull warnings. Area lists generated from the 1.60.1.71309 DB tables — the most maintainable data pipeline of the three.
-
-What this addon takes from them: most-specific-place priority, multi-biome lists, debounced swim state, instance/map-parent identities, user overrides, and generated area-ID data. Where it differs: one quiet top-center combat-readable icon row instead of a window to manage, minimap-edge icons, or a trinket-menu dependency — and biome lines only, no gear swapping. If you want auto-swap, install Biome Ahead alongside; nothing here conflicts.
-
-Data sources: [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide) (patch 1.60.1, updated 2026-12-03), conquestcapped's WoW Forever Area Bonuses guide (2026-12-02), and wago.tools DB2 `AreaGroupMember`/`AreaTable` exports for build 1.60.1.71309. Game facts are re-expressed by this addon's own generator; no competitor code, generated files or artwork are included. The ten biome icons are original Pillow-drawn shapes from `tools/generate_icons.py`.
-
-## Installation
-
-1. Install **RGX-Framework** (required, SHA / release line shown in its TOC).
-2. Install this addon into the Forever client's `Interface\AddOns\RGXTerrainTypeDisplay\` folder.
-3. In game: `/ttd` for options. Drag the frame anywhere; `/ttd set <biomes>` wherever the table is wrong.
+- Icons and text (default)
+- Icons only
+- Text only
+- Horizontal wrapping or vertical stacking
+- Optional biome colors, backgrounds and borders
 
 ## Options
 
-- **Show terrain icons** — show/hide the HUD.
-- **Show current location** — the small place-name line under the icons.
-- **Lock icons in place** — stop dragging.
-- **Scale / Opacity** — frame size and background strength.
+`/ttd` opens the shared RGX settings panel.
 
-## Development
+- **General:** Enable indicator, Lock frame, Show icons, Show text.
+- **Layout:** Horizontal or Vertical orientation.
+- **Appearance:** Scale, Background opacity, Biome colors, Show background, Show borders.
+- **Frame:** Move / Resize and Reset Defaults.
+- **Live display sample:** an inline Forest & Grassland + Wasteland preview rendered by the actual HUD tile code.
+- **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. Profile changes immediately update the HUD.
+- **Debug:** the wrench immediately right of the version opens live detection diagnostics and a copyable report. It is grey when inactive and cyan while open.
 
-- Contract-first on RGX-Framework: `rgx_get_contract` → `rgx_generate_addon` → `rgx_validate_addon` → `rgx_audit_lua` (see `docs/DECLARATIVE-API.md` in RGX-Framework). Lua 5.1 syntax only.
-- Offline detection tests: `lua5.1 tests/detect_test.lua` from the addon root (stubs RGX entry points, exercises the pure Terrain module and the `/ttd set` path).
-- Interface 16001 is derived from the installed Forever client's `.build.info` (1.60.1 → `1*10000 + 60*100 + 1`). Re-derive before every release; never guess an uninstalled flavour.
-- GitLab (`rgxmods/warcraft/RGXTerrainTypeDisplay`) is authoritative; the GitHub `RGXMods/RGXTerrainTypeDisplay` repository is the downstream mirror only.
+Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.
+
+## Detection
+
+Forever exposes **no current-biome API** and no direct current-area-ID API. Terrain Indicator therefore resolves several independent location identities and uses the most specific known place:
+
+1. Named subzone/minimap location.
+2. Instance name and instance ID from `GetInstanceInfo()`.
+3. Current `C_Map` UI map and a bounded parent-map chain for nested dungeons and floors.
+4. Real zone and zone text.
+5. Localized AreaTable matches: `C_Map.GetAreaInfo(areaID)` maps the generated area data into the client's language.
+6. A conservative name-keyword fallback, or no result when nothing reliable matches.
+
+Instance IDs, UI map IDs and area IDs are different identifier domains and are never interchanged. Named-wing bindings override exact-map bindings, which override instance and zone bindings.
+
+The DB2 area table adds Volcanic areas that early public guides had not confirmed. The original English guide table remains as a primary-biome ordering supplement, not as the sole source of truth.
+
+API evidence is pinned to Forever UI source `Gethe/wow-ui-source@733304ddcbc8d5253be566457fd2e95f59985d76`: `ZoneScriptDocumentation.lua`, `InstanceDocumentation.lua:103,170`, `MapDocumentation.lua:49,312,696-707`, and `MapConstantsDocumentation.lua:90-105`.
+
+## Custom biome bindings
+
+Use these when a wing, subzone, instance or new area needs a correction:
+
+| Command | Effect |
+|---|---|
+| `/ttd set <biomes>` | Bind the current named wing/subzone, or exact map when no named subzone exists |
+| `/ttd setmap <biomes>` | Bind the exact current UI map/floor |
+| `/ttd setinstance <biomes>` | Bind the whole current dungeon/raid by instance ID |
+| `/ttd setzone <biomes>` | Bind the whole current zone |
+| `/ttd clear` | Remove the current location's binding |
+| `/ttd debug` | Print all current location signals, map parents, matched area and winning source |
+
+Biome names: `forest`, `marsh`, `wasteland`, `desert`, `snowy`, `mountain`, `haunted`, `underground`, `volcanic`, `city`.
+
+Accepted aliases include `grassland`, `swamp`, `cavern`, `ice`, `snow`, `sand`, `jungle`, `town` and `lava`.
+
+## Installation
+
+1. Install **RGX-Framework** (minimum version declared in the TOC).
+2. Copy `RGXTerrainTypeDisplay` into the Forever client's `Interface\AddOns\` directory.
+3. Enable it in the AddOns list.
+4. Use `/ttd` for options. Unlock the HUD only when you want to move or resize it.
+
+The repository and folder retain the `RGXTerrainTypeDisplay` development identity; the player-facing product name is **RGX | Terrain Indicator!**. SavedVariables remain `RGXTerrainTypeDisplayDB` so upgrades do not wipe settings.
+
+## Data and icon sources
+
+- [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide), patch 1.60.1.
+- conquestcapped's WoW Forever Area Bonuses guide.
+- wago.tools DB2 `AreaGroupMember` and `AreaTable` exports for build **1.60.1.71309**, independently transformed by `tools/generate_area_data.py` into 122 area mappings.
+- Ten original 64×64 RGBA TGA biome icons drawn by `tools/generate_icons.py`. No competitor code, generated files or artwork are included.
+
+Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinkets. Their useful techniques — most-specific place priority, multi-biome lists, instance/map-parent identities, localized area IDs and user overrides — are implemented here in an original compact HUD. Equipment auto-swap, minimap-edge badges and trinket-menu integration are deliberately out of scope.
+
+## Limitations
+
+- The client cannot identify an unnamed room with no matching area, map or instance identity. Use `/ttd debug` and a custom binding rather than guessing.
+- Area and biome data can change between builds. Regenerate `data/areas.lua` with fresh wago.tools CSV exports when required.
+- Eligibility text is biome-level, not an item-by-item combat evaluation. Terrain Indicator does not inspect or manage equipment.
+- Retail and other Classic clients are not supported by this Forever-only addon.
+
+## Development and validation
+
+- Runtime: `RGXTerrainTypeDisplay.lua` plus generated `data/areas.lua` and `media/icons/*.tga`.
+- Detection and layout tests: `lua5.1 tests/detect_test.lua`.
+- Syntax: `luac5.1 -p` on all Lua files.
+- Framework contract loop: `rgx_get_contract` → `rgx_generate_addon` → `rgx_validate_addon` → `rgx_audit_lua`.
+- Shared CI is included from `rgxmods/warcraft/RGX-Framework` at `/.gitlab/ci/addon.yml`.
+- GitLab is authoritative; GitHub is a downstream mirror only. Tags/releases require the normal approval flow.
 
 ## Support
 
-Found a place with the wrong biomes? Stand there, run `/ttd debug`, and open an issue with its output — or bind it yourself with `/ttd set` and tell us what you bound.
+If a biome is wrong, stand in that location, run `/ttd debug`, and include its output in a GitLab issue. A custom `/ttd set`, `/ttd setmap` or `/ttd setinstance` binding is the immediate local workaround.

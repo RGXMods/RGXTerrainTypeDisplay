@@ -58,6 +58,10 @@ end
 chunk("RGXTerrainTypeDisplay", namespace)
 
 check("contract opts captured", type(capturedOpts) == "table" and capturedOpts.brand == "58be81")
+check("Terrain Indicator defaults lock HUD and disable minimap",
+    capturedOpts.minimap == false and capturedOpts.db.lockFrame == true and
+    capturedOpts.db.showIcons == true and capturedOpts.db.showText == true and
+    capturedOpts.db.layout == "Horizontal" and capturedOpts.db.opacity == 90)
 local Terrain = stubAddon.Terrain
 check("Terrain module attached", type(Terrain) == "table" and type(Terrain.Resolve) == "function")
 
@@ -149,9 +153,10 @@ check("gathered names from stubs", gathered.zone == "Test Zone" and gathered.sub
 stubAddon:HandleSlash("clear")
 check("/ttd clear removes binding", stubAddon._customZones["Grassy Subzone"] == nil)
 
+stubAddon._prints = {}
 stubAddon:HandleSlash("preview snowy")
-check("/ttd preview sets preview key", stubAddon._previewKey == "snowy")
-stubAddon._previewKey = nil
+check("separate preview command is retired in favor of inline sample",
+    #stubAddon._prints > 0 and stubAddon._prints[#stubAddon._prints]:find("unknown command", 1, true) ~= nil)
 
 -- --- Instance aliases and nested map/area resolution ---------------------------
 check("name normalisation drops The/punctuation",
@@ -215,6 +220,39 @@ check("all 10 biome TGA files exist", iconFiles)
 check("unknown icon has a safe fallback",
     Terrain.IconPath(nil) == "Interface\\Icons\\INV_Misc_QuestionMark")
 
+-- --- Compact tile layouts -------------------------------------------------------
+local tiles, _, tileHeight = Terrain.ComputeLayout({ "forest", "wasteland" }, 400, {
+    showIcons = true, showText = true, layout = "Horizontal",
+}, function(label) return #label * 7 end)
+check("horizontal default keeps two buff tiles on one row",
+    #tiles == 2 and tiles[1].row == 0 and tiles[2].row == 0 and tileHeight == 34)
+tiles = Terrain.ComputeLayout({ "forest", "wasteland", "desert" }, 105, {
+    showIcons = true, showText = true, layout = "Horizontal",
+}, function(label) return #label * 7 end)
+check("horizontal wraps tiles within available width",
+    tiles[1].row == 0 and tiles[2].row == 1 and tiles[3].row == 2)
+tiles = Terrain.ComputeLayout({ "forest", "wasteland", "desert" }, 400, {
+    showIcons = true, showText = true, layout = "Vertical",
+}, function(label) return #label * 7 end)
+check("vertical uses one tile per row",
+    tiles[1].row == 0 and tiles[2].row == 1 and tiles[3].row == 2)
+tiles = Terrain.ComputeLayout({ "forest" }, 260, {
+    showIcons = true, showText = false,
+}, function(label) return #label * 7 end)
+check("icons-only tile is compact 26px", tiles[1].width == 26 and tiles[1].showText == false)
+tiles = Terrain.ComputeLayout({ "forest" }, 260, {
+    showIcons = false, showText = true,
+}, function(label) return #label * 7 end)
+check("text-only tile retains measured full biome name width",
+    tiles[1].width > 26 and tiles[1].showIcons == false)
+tiles = Terrain.ComputeLayout({ "forest" }, 260, {
+    showIcons = false, showText = false,
+})
+check("display cannot collapse into an invisible no-icon/no-text tile",
+    tiles[1].showIcons == true)
+tiles = Terrain.ComputeLayout({}, 260, {})
+check("unknown terrain produces zero active tiles", #tiles == 0)
+
 -- --- Full nested runtime collector ---------------------------------------------
 GetRealZoneText = function() return "Blackrock Mountain" end
 GetZoneText = function() return "Blackrock Mountain" end
@@ -272,7 +310,7 @@ check("/ttd setinstance binds GetInstanceInfo ID",
 local function widget()
     local w = { points = {}, scripts = {} }
     setmetatable(w, { __index = function(self, key)
-        if key == "_biome" or key == "_source" then return nil end
+        if key == "_biome" or key == "_source" or key == "_measureText" or key == "_tilePool" then return nil end
         if key == "SetPoint" then
             return function(self, ...)
                 self.points[#self.points + 1] = { ... }
@@ -288,6 +326,12 @@ local function widget()
             return function(self, name, fn) self.scripts[name] = fn end
         elseif key == "SetTexture" then
             return function(self, path) self.texturePath = path end
+        elseif key == "Show" then
+            return function(self) self._shown = true end
+        elseif key == "Hide" then
+            return function(self) self._shown = false end
+        elseif key == "SetShown" then
+            return function(self, shown) self._shown = shown and true or false end
         end
         return function() end
     end })
@@ -307,20 +351,46 @@ local savedPoint = stubAddon._frame.points[1]
 check("saved frame position beats top-middle default",
     savedPoint[1] == "CENTER" and savedPoint[4] == 15 and savedPoint[5] == -30)
 
-stubAddon.db = { enabled = true, showSubzone = true, scale = 100, opacity = 100 }
+stubAddon.db = {}
+stubAddon:ApplyDbToFrame()
+check("locked HUD hides title and resize handle",
+    stubAddon._frame._resizeHandle._shown == false and stubAddon._frame._dragText._shown == false)
+stubAddon.db.lockFrame = false
+stubAddon:ApplyDbToFrame()
+check("unlocked HUD exposes title and resize handle",
+    stubAddon._frame._resizeHandle._shown == true and stubAddon._frame._dragText._shown == true)
+
+stubAddon.db = {
+    enabled = true, lockFrame = true, showIcons = true, showText = true,
+    layout = "Horizontal", scale = 100, opacity = 90,
+    biomeColors = true, showBackground = true, showBorders = true,
+    frameWidth = 500, frameHeight = 34,
+}
 stubAddon._customZones = {}
 stubAddon._areaNameIndex = nil
 stubAddon:BuildFrame()
 stubAddon:Refresh()
-check("HUD shows three changing biome icons for nested instance",
-    stubAddon._icons[1]._biome == "city" and
-    stubAddon._icons[2]._biome == "underground" and
-    stubAddon._icons[3]._biome == "volcanic" and
-    stubAddon._icons[4]._biome == nil)
+check("HUD shows three changing biome tiles for nested instance",
+    stubAddon._frame._tilePool[1]._biome == "city" and
+    stubAddon._frame._tilePool[2]._biome == "underground" and
+    stubAddon._frame._tilePool[3]._biome == "volcanic" and
+    stubAddon._frame._tilePool[4] == nil)
 check("HUD icon textures match resolved biomes",
-    stubAddon._icons[1]._texture.texturePath == Terrain.IconPath("city") and
-    stubAddon._icons[2]._texture.texturePath == Terrain.IconPath("underground") and
-    stubAddon._icons[3]._texture.texturePath == Terrain.IconPath("volcanic"))
+    stubAddon._frame._tilePool[1]._icon.texturePath == Terrain.IconPath("city") and
+    stubAddon._frame._tilePool[2]._icon.texturePath == Terrain.IconPath("underground") and
+    stubAddon._frame._tilePool[3]._icon.texturePath == Terrain.IconPath("volcanic"))
+
+GetRealZoneText = function() return "Nowhere Land" end
+GetZoneText = function() return "Nowhere Land" end
+GetSubZoneText = function() return "" end
+GetMinimapZoneText = function() return "Nowhere Land" end
+IsInInstance = function() return false end
+C_Map.GetMapInfo = function(id) return { mapID = id, name = "Nowhere Land", mapType = 3, parentMapID = 0 } end
+C_Map.GetAreaInfo = function() return nil end
+stubAddon._areaNameIndex = nil
+stubAddon:Refresh()
+check("unknown terrain hides the HUD instead of reporting a false biome",
+    stubAddon._frame._shown == false)
 
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures > 0 and 1 or 0)

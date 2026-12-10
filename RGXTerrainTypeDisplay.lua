@@ -1,5 +1,5 @@
 --=====================================================================================
--- RGX | Terrain Type Display (WoW Forever only, Interface 16001)
+-- RGX | Terrain Indicator! (WoW Forever only, Interface 16001)
 --
 -- Shows which Forever biome(s) you are standing in, so biome-synergy gear
 -- (mostly trinkets whose effect amplifies in a matching biome) can be chosen
@@ -51,16 +51,16 @@ addonNS.Terrain = Terrain
 
 -- key -> { label, color (rrggbb hex, no '#') }
 Terrain.BIOMES = {
-    forest      = { label = "Forest",      color = "58be81" },
-    marsh       = { label = "Marsh",       color = "6b8e4e" },
-    wasteland   = { label = "Wasteland",   color = "c2a15a" },
-    desert      = { label = "Desert",      color = "e8c15a" },
-    snowy       = { label = "Snowy",       color = "9be8ff" },
-    mountain    = { label = "Mountain",    color = "a98a7a" },
-    haunted     = { label = "Haunted",     color = "9d6bc8" },
-    underground = { label = "Underground", color = "8a8a8a" },
-    volcanic    = { label = "Volcanic",    color = "ff6b35" },
-    city        = { label = "City",        color = "ffd700" },
+    forest      = { label = "Forest & Grassland",   color = "58be81" },
+    marsh       = { label = "Marsh & Swamp",        color = "6b8e4e" },
+    wasteland   = { label = "Wasteland",            color = "c2a15a" },
+    desert      = { label = "Desert",               color = "e8c15a" },
+    snowy       = { label = "Snowy",                color = "9be8ff" },
+    mountain    = { label = "Mountainous",          color = "a98a7a" },
+    haunted     = { label = "Haunted",              color = "9d6bc8" },
+    underground = { label = "Cavern & Underground", color = "8a8a8a" },
+    volcanic    = { label = "Volcanic",             color = "ff6b35" },
+    city        = { label = "Stronghold & City",    color = "ffd700" },
 }
 
 -- Accepted spellings -> canonical key. Covers the naming drift between the
@@ -446,6 +446,53 @@ function Terrain.IconPath(key)
     return "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\icons\\" .. key .. ".tga"
 end
 
+-- Pure tile layout shared by the live HUD and the inline options sample.
+-- `measure(label)` returns text width; the fallback is deliberately conservative
+-- for offline tests. Coordinates are top-left pixels, before frame scale.
+function Terrain.ComputeLayout(biomes, frameWidth, opts, measure)
+    opts = opts or {}
+    measure = measure or function(label) return #label * 7 end
+    local showIcons = opts.showIcons ~= false
+    local showText = opts.showText ~= false
+    if not showIcons and not showText then showIcons = true end
+    local vertical = opts.layout == "Vertical"
+    local top = opts.topOffset or 4
+    local width = math.max(40, tonumber(frameWidth) or 260)
+    local placements, maxRight = {}, 0
+    local x, y, row = 4, top, 0
+    for index, biome in ipairs(biomes or {}) do
+        local label = Terrain.BiomeLabel(biome)
+        local tileWidth = 8
+        if showIcons then tileWidth = tileWidth + 18 end
+        if showText then
+            if showIcons then tileWidth = tileWidth + 4 end
+            tileWidth = tileWidth + math.max(0, measure(label))
+        end
+        tileWidth = math.ceil(tileWidth)
+        if vertical then
+            row = index - 1
+            x = 4
+            y = top + row * 30
+        elseif x > 4 and x + tileWidth > width - 4 then
+            row = row + 1
+            x = 4
+            y = top + row * 30
+        end
+        placements[index] = {
+            biome = biome, x = x, y = y, row = row,
+            width = tileWidth, height = 26,
+            showIcons = showIcons, showText = showText,
+        }
+        maxRight = math.max(maxRight, x + tileWidth + 4)
+        if not vertical then
+            x = x + tileWidth + 4
+        end
+    end
+    local rows = #placements > 0 and placements[#placements].row + 1 or 0
+    local height = top + 4 + math.max(1, rows) * 26 + math.max(0, rows - 1) * 4
+    return placements, math.max(40, maxRight), height
+end
+
 --------------------------------------------------------------------------------
 -- Addon declaration (RGX-Framework declarative contract)
 --------------------------------------------------------------------------------
@@ -457,49 +504,47 @@ end
 local addon = RGXAddon "RGXTerrainTypeDisplay" {
     brand   = "58be81",
     slash   = { "ttd", "rgxttd", handler = addonHandleSlash },
-    minimap = true,
-    title   = "|cff58be81RGX|r |cffffffffTerrain Type Display|r",
+    minimap = false,
+    title   = "RGX Terrain Indicator!",
 
     db = {
-        enabled     = true,
-        showSubzone = true,
-        lockFrame   = false,
-        scale       = 100,
-        opacity     = 100,
+        enabled       = true,
+        lockFrame     = true,
+        showIcons     = true,
+        showText      = true,
+        layout        = "Horizontal",
+        scale         = 100,
+        opacity       = 90,
+        biomeColors   = true,
+        showBackground = true,
+        showBorders   = true,
+        frameWidth    = 260,
+        frameHeight   = 34,
     },
 
     every = {
         poll = { 0.5, function(self) self:Refresh() end },
     },
 
-    options = {
-        General = {
-            { section = "Terrain display" },
-            { toggle = "enabled",     label = "Show terrain icons" },
-            { toggle = "showSubzone", label = "Show current location" },
-            { toggle = "lockFrame",   label = "Lock icons in place" },
-            { slider = "scale",   label = "Scale",   min = 50,  max = 200, suffix = "%" },
-            { slider = "opacity", label = "Opacity", min = 20,  max = 100, suffix = "%" },
-        },
-    },
-
-    welcome = "loaded - /ttd for options, /ttd set <biome> to bind this spot",
+    onSwitch = function(self)
+        self:Refresh()
+    end,
 
     onInit = function(self)
         self.Terrain = Terrain
         self._customZones = {}
         if type(self.db) == "table" then
-            -- Restored user bindings (SavedVariables table, set in HandleSlash).
             local saved = self.db.customZones
             if type(saved) == "table" then self._customZones = saved end
         end
 
         self:BuildFrame()
+        self:BuildOptionsPanel()
 
-        self:RegisterEvent("ZONE_CHANGED",             function() self:Refresh() end, "ttd_zone")
-        self:RegisterEvent("ZONE_CHANGED_NEW_AREA",    function() self:Refresh() end, "ttd_newarea")
-        self:RegisterEvent("ZONE_CHANGED_INDOORS",     function() self:Refresh() end, "ttd_indoors")
-        self:RegisterEvent("PLAYER_ENTERING_WORLD",    function() self:Refresh() end, "ttd_world")
+        self:RegisterEvent("ZONE_CHANGED",          function() self:Refresh() end, "ttd_zone")
+        self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() self:Refresh() end, "ttd_newarea")
+        self:RegisterEvent("ZONE_CHANGED_INDOORS",  function() self:Refresh() end, "ttd_indoors")
+        self:RegisterEvent("PLAYER_ENTERING_WORLD", function() self:Refresh() end, "ttd_world")
 
         self:Refresh()
     end,
@@ -670,7 +715,6 @@ function addon:GatherSignals()
             or Terrain.ClassifyName(location.instanceName)
             or Terrain.ClassifyName(location.mapName)
             or Terrain.ClassifyName(location.zone),
-        preview = self._previewKey,
     }
 
     local swimming, flying = currentStates()
@@ -694,9 +738,84 @@ end
 -- Display frame
 --------------------------------------------------------------------------------
 
-local ICON_SIZE = 34
-local ICON_GAP = 6
-local MAX_ICONS = 5
+local ICON_SIZE = 18
+local TILE_HEIGHT = 26
+local TILE_GAP = 4
+
+function addon:RenderTiles(host, biomes, width, opts)
+    opts = opts or {}
+    host._tilePool = host._tilePool or {}
+    host._measureText = host._measureText or host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local placements, requiredWidth, requiredHeight = Terrain.ComputeLayout(biomes, width, opts, function(label)
+        host._measureText:SetText(label)
+        return host._measureText:GetStringWidth() or (#label * 7)
+    end)
+
+    for index, placement in ipairs(placements) do
+        local tile = host._tilePool[index]
+        if not tile then
+            tile = CreateFrame("Button", nil, host, "BackdropTemplate")
+            tile:SetBackdrop({
+                bgFile = "Interface\\Buttons\\WHITE8x8",
+                edgeFile = "Interface\\Buttons\\WHITE8x8",
+                edgeSize = 1,
+            })
+            tile._icon = tile:CreateTexture(nil, "ARTWORK")
+            tile._icon:SetSize(ICON_SIZE, ICON_SIZE)
+            tile._label = tile:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            tile._label:SetJustifyH("LEFT")
+            tile:SetScript("OnEnter", function(widget)
+                if not widget._biome or type(GameTooltip) ~= "table" then return end
+                GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
+                GameTooltip:AddLine(Terrain.BiomeLabel(widget._biome))
+                GameTooltip:AddLine("Terrain-dependent equipment bonuses keyed to this biome are eligible here.", 0.75, 0.75, 0.75, true)
+                GameTooltip:Show()
+            end)
+            tile:SetScript("OnLeave", function()
+                if type(GameTooltip) == "table" then GameTooltip:Hide() end
+            end)
+            tile:RegisterForDrag("LeftButton")
+            tile:SetScript("OnDragStart", function()
+                if host._startDrag then host._startDrag() end
+            end)
+            tile:SetScript("OnDragStop", function()
+                if host._stopDrag then host._stopDrag() end
+            end)
+            host._tilePool[index] = tile
+        end
+
+        tile:ClearAllPoints()
+        tile:SetPoint("TOPLEFT", host, "TOPLEFT", placement.x, -placement.y)
+        tile:SetSize(placement.width, TILE_HEIGHT)
+        tile._biome = placement.biome
+        tile._icon:ClearAllPoints()
+        tile._icon:SetPoint("LEFT", tile, "LEFT", 4, 0)
+        tile._icon:SetTexture(Terrain.IconPath(placement.biome))
+        tile._icon:SetShown(placement.showIcons)
+        tile._label:ClearAllPoints()
+        if placement.showIcons then
+            tile._label:SetPoint("LEFT", tile._icon, "RIGHT", 4, 0)
+        else
+            tile._label:SetPoint("LEFT", tile, "LEFT", 4, 0)
+        end
+        tile._label:SetPoint("RIGHT", tile, "RIGHT", -4, 0)
+        tile._label:SetText(placement.showText and Terrain.BiomeLabel(placement.biome) or "")
+        if opts.biomeColors == false then
+            tile._label:SetTextColor(0.9, 0.9, 0.9)
+        else
+            tile._label:SetTextColor(Terrain.BiomeColor(placement.biome))
+        end
+        local backgroundAlpha = opts.showBackground == false and 0 or ((tonumber(opts.opacity) or 90) / 100)
+        tile:SetBackdropColor(0.06, 0.07, 0.08, backgroundAlpha)
+        tile:SetBackdropBorderColor(0.22, 0.25, 0.28, opts.showBorders == false and 0 or 1)
+        tile:Show()
+    end
+    for index = #placements + 1, #host._tilePool do
+        host._tilePool[index]._biome = nil
+        host._tilePool[index]:Hide()
+    end
+    return placements, requiredWidth, requiredHeight
+end
 
 function addon:SaveFramePosition()
     local frame = self._frame
@@ -712,8 +831,11 @@ end
 
 function addon:BuildFrame()
     local frame = CreateFrame("Frame", "RGXTerrainTypeDisplayFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(330, 94)
+    local width = type(self.db) == "table" and tonumber(self.db.frameWidth) or 260
+    local height = type(self.db) == "table" and tonumber(self.db.frameHeight) or 34
+    frame:SetSize(width or 260, height or 34)
     frame:SetMovable(true)
+    frame:SetResizable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetClampedToScreen(true)
@@ -722,52 +844,50 @@ function addon:BuildFrame()
         edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1,
     })
-    frame:SetBackdropColor(0.05, 0.05, 0.07, 0.85)
+    local UI = _G.RGXFramework and type(_G.RGXFramework.GetUI) == "function" and _G.RGXFramework:GetUI() or nil
+    if UI and UI.SetResizeBounds then
+        UI:SetResizeBounds(frame, 80, 34, 700, 500)
+    elseif frame.SetMinResize then
+        frame:SetMinResize(80, 34)
+    end
 
-    local biomeText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    biomeText:SetPoint("TOP", frame, "TOP", 0, -52)
-    biomeText:SetText("Unknown terrain")
+    frame._dragText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    frame._dragText:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -7)
+    frame._dragText:SetText("Terrain Indicator — unlocked")
+    frame._dragText:SetTextColor(0.35, 0.75, 0.55)
 
-    local placeText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    placeText:SetPoint("BOTTOM", frame, "BOTTOM", 0, 7)
-    placeText:SetText("")
-    placeText:SetTextColor(0.75, 0.75, 0.75)
-
-    local function startDrag()
+    frame._startDrag = function()
         if self.db and self.db.lockFrame then return end
         frame:StartMoving()
     end
-    frame:SetScript("OnDragStart", startDrag)
-    frame:SetScript("OnDragStop", function() self:SaveFramePosition() end)
+    frame._stopDrag = function() self:SaveFramePosition() end
+    frame:SetScript("OnDragStart", frame._startDrag)
+    frame:SetScript("OnDragStop", frame._stopDrag)
 
-    self._icons = {}
-    for index = 1, MAX_ICONS do
-        local button = CreateFrame("Button", nil, frame)
-        button:SetSize(ICON_SIZE, ICON_SIZE)
-        button:RegisterForDrag("LeftButton")
-        local texture = button:CreateTexture(nil, "ARTWORK")
-        texture:SetAllPoints()
-        button._texture = texture
-        button:SetScript("OnDragStart", startDrag)
-        button:SetScript("OnDragStop", function() self:SaveFramePosition() end)
-        button:SetScript("OnEnter", function(widget)
-            if not widget._biome or type(GameTooltip) ~= "table" then return end
-            GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
-            GameTooltip:AddLine(Terrain.BiomeLabel(widget._biome))
-            if widget._source then GameTooltip:AddLine(widget._source, 0.65, 0.65, 0.65) end
-            GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave", function()
-            if type(GameTooltip) == "table" then GameTooltip:Hide() end
-        end)
-        button:Hide()
-        self._icons[index] = button
-    end
+    local handle = CreateFrame("Button", nil, frame)
+    handle:SetSize(16, 16)
+    handle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+    handle._texture = handle:CreateTexture(nil, "ARTWORK")
+    handle._texture:SetAllPoints()
+    handle._texture:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function()
+        if self.db and self.db.lockFrame then return end
+        frame._resizing = true
+        frame:StartSizing("BOTTOMRIGHT")
+    end)
+    handle:SetScript("OnDragStop", function()
+        frame._resizing = nil
+        frame:StopMovingOrSizing()
+        if type(self.db) == "table" then
+            self.db.frameWidth = math.floor(frame:GetWidth() + 0.5)
+            self.db.frameHeight = math.floor(frame:GetHeight() + 0.5)
+        end
+        self:Refresh()
+    end)
+    frame._resizeHandle = handle
 
     self._frame = frame
-    self._biomeText = biomeText
-    self._placeText = placeText
-
     local fx, fy, fp = nil, nil, nil
     if type(self.db) == "table" then
         fx, fy, fp = self.db.frameX, self.db.frameY, self.db.framePoint
@@ -775,7 +895,6 @@ function addon:BuildFrame()
     if type(fx) == "number" and type(fy) == "number" then
         frame:SetPoint(fp or "TOP", UIParent, "TOP", fx, fy)
     else
-        -- Fresh-install default: top middle. An existing saved position wins.
         frame:SetPoint("TOP", UIParent, "TOP", 0, -24)
     end
 end
@@ -783,97 +902,56 @@ end
 function addon:ApplyDbToFrame()
     local frame = self._frame
     if not frame or type(self.db) ~= "table" then return end
-    local scale = tonumber(self.db.scale) or 100
-    frame:SetScale(scale / 100)
-    local opacity = tonumber(self.db.opacity) or 100
-    frame:SetAlpha(opacity / 100)
+    frame:SetScale((tonumber(self.db.scale) or 100) / 100)
+    local opacity = (tonumber(self.db.opacity) or 90) / 100
+    frame:SetBackdropColor(0.03, 0.035, 0.04,
+        self.db.showBackground == false and 0 or opacity)
+    frame:SetBackdropBorderColor(0.22, 0.25, 0.28,
+        self.db.showBorders == false and 0 or 1)
+    local unlocked = self.db.lockFrame == false
+    if frame._dragText then frame._dragText:SetShown(unlocked) end
+    if frame._resizeHandle then frame._resizeHandle:SetShown(unlocked) end
 end
 
 function addon:Refresh()
-    -- Expire a /ttd preview after its window passes.
-    if self._previewKey and self._previewExpires then
-        local now = safeNumber(safeCall(_G.GetTime))
-        if type(now) == "number" and now > self._previewExpires then
-            self._previewKey = nil
-            self._previewExpires = nil
-        end
-    end
-
     local frame = self._frame
     if not frame then return end
-
-    local enabled = not (type(self.db) == "table" and self.db.enabled == false)
-    if not enabled then
+    if type(self.db) == "table" and self.db.enabled == false then
         frame:Hide()
         return
     end
-    frame:Show()
-    self:ApplyDbToFrame()
 
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
-
-    -- Main label: every active biome, primary first.
-    local label
     if #list == 0 then
-        label = "Unknown terrain"
-    else
-        local parts = {}
-        for i = 1, math.min(#list, 3) do parts[#parts + 1] = Terrain.BiomeLabel(list[i]) end
-        label = table.concat(parts, " + ")
-        if #list > 3 then label = label .. " +" .. (#list - 3) end
+        -- Unknown terrain never produces a false active-biome tile.
+        frame:Hide()
+        self._lastReport, self._lastList, self._lastSource = gathered, list, source
+        return
     end
 
-    local r, g, b = Terrain.BiomeColor(list[1])
-    if self._biomeText then
-        self._biomeText:SetText(label)
-        self._biomeText:SetTextColor(r, g, b)
+    frame:Show()
+    self:ApplyDbToFrame()
+    local opts = {
+        showIcons = self.db.showIcons,
+        showText = self.db.showText,
+        layout = self.db.layout,
+        opacity = self.db.opacity,
+        biomeColors = self.db.biomeColors,
+        showBackground = self.db.showBackground,
+        showBorders = self.db.showBorders,
+        topOffset = self.db.lockFrame == false and 28 or 4,
+    }
+    local width = tonumber(self.db.frameWidth) or 260
+    local _, _, requiredHeight = self:RenderTiles(frame, list, width, opts)
+    if not frame._resizing then
+        frame:SetSize(width, math.max(tonumber(self.db.frameHeight) or 34, requiredHeight))
     end
-
-    -- Show one texture per active biome. Unknown gets one question-mark icon;
-    -- known multi-biome places keep their full ordered set.
-    local iconCount = math.max(1, math.min(#list, MAX_ICONS))
-    local rowWidth = iconCount * ICON_SIZE + (iconCount - 1) * ICON_GAP
-    for index = 1, MAX_ICONS do
-        local button = self._icons and self._icons[index]
-        if button then
-            if index <= iconCount then
-                local biome = list[index]
-                button._biome = biome
-                button._source = source
-                button._texture:SetTexture(Terrain.IconPath(biome))
-                button:ClearAllPoints()
-                button:SetPoint("LEFT", frame, "TOPLEFT",
-                    (330 - rowWidth) / 2 + (index - 1) * (ICON_SIZE + ICON_GAP), -10)
-                button:Show()
-            else
-                button._biome = nil
-                button:Hide()
-            end
-        end
-    end
-
-    if self._placeText then
-        local place = gathered.placeName or gathered.subzone or gathered.instanceName or gathered.zone or ""
-        local state = ""
-        if gathered.swimming then state = "Swimming" end
-        if gathered.flying and state == "" then state = "Flying" end
-        if gathered.flying and state ~= "" then state = state .. " + Flying" end
-        local line = place
-        if type(self.db) == "table" and self.db.showSubzone == false then line = "" end
-        if line ~= "" and state ~= "" then line = line .. "  |  " .. state
-        elseif line == "" then line = state end
-        if line == "" and source ~= "unknown" then line = source end
-        self._placeText:SetText(line)
-    end
-
-    self._lastReport = gathered
-    self._lastList = list
-    self._lastSource = source
+    self._lastReport, self._lastList, self._lastSource = gathered, list, source
 end
 
 --------------------------------------------------------------------------------
--- Slash commands: /ttd
+-- Options, profiles and diagnostics (shared RGX controls)
 --------------------------------------------------------------------------------
 
 local function biomeListText(list)
@@ -882,8 +960,242 @@ local function biomeListText(list)
     return table.concat(parts, ", ")
 end
 
+function addon:ResetDisplayDefaults()
+    local defaults = {
+        enabled = true, lockFrame = true, showIcons = true, showText = true,
+        layout = "Horizontal", scale = 100, opacity = 90,
+        biomeColors = true, showBackground = true, showBorders = true,
+        frameWidth = 260, frameHeight = 34,
+        framePoint = nil, frameX = nil, frameY = nil,
+    }
+    for key, value in pairs(defaults) do self.db[key] = value end
+    self.db.framePoint = nil
+    self.db.frameX = nil
+    self.db.frameY = nil
+    self:Refresh()
+    if self.panel then
+        self.panel:InvalidateAllTabs()
+        self.panel:Refresh()
+    end
+end
+
+function addon:BuildGeneralTab(frame)
+    local UI = assert(_G.RGXFramework:GetUI())
+    local Drops = assert(_G.RGXFramework:GetDropdowns())
+    local canvas = frame._rgxCanvas or frame
+    local columns = { UI:CreateColumns(canvas, 2, { gap = 14 }) }
+    local flows = {}
+    for index, column in ipairs(columns) do
+        flows[index] = UI:CreateFlowLayout(column, { gap = 10 })
+    end
+    local function addCard(column, title)
+        local card = UI:CreateCard(columns[column], { title = title })
+        flows[column]:Add(card, { fill = true })
+        return card
+    end
+    local function addToggle(card, key, label, default)
+        local widget = UI:CreateSwitch(card.content, {
+            key = key, label = label, storage = self.db, default = default,
+            onChange = function() self:Refresh() end,
+        })
+        card.flow:Add(widget, { fill = true })
+        return widget
+    end
+    local function addSlider(card, key, label, minValue, maxValue, default)
+        local widget = UI:CreateSlider(card.content, {
+            key = key, label = label, storage = self.db,
+            min = minValue, max = maxValue, step = 1, default = default, suffix = "%",
+            onChange = function() self:Refresh() end,
+        })
+        card.flow:Add(widget, { fill = true })
+        return widget
+    end
+
+    local general = addCard(1, "General")
+    addToggle(general, "enabled", "Enable indicator", true)
+    addToggle(general, "lockFrame", "Lock frame", true)
+    addToggle(general, "showIcons", "Show icons", true)
+    addToggle(general, "showText", "Show text", true)
+
+    local layoutCard = addCard(2, "Layout")
+    local dropdown = Drops:CreateNestedDropdown(layoutCard.content, {
+        label = "Orientation",
+        width = 220,
+        value = self.db.layout or "Horizontal",
+        items = {
+            { text = "Horizontal", value = "Horizontal" },
+            { text = "Vertical", value = "Vertical" },
+        },
+        onChange = function(value)
+            self.db.layout = value
+            self:Refresh()
+        end,
+    })
+    layoutCard.flow:Add(dropdown, { fill = true })
+    local note = UI:CreateLabel(layoutCard.content, {
+        text = "Horizontal wraps tiles within the available frame width. Vertical uses one tile per row.",
+        size = "small", color = "muted", wrap = true,
+    })
+    layoutCard.flow:Add(note, { fill = true })
+
+    local appearance = addCard(1, "Appearance")
+    addSlider(appearance, "scale", "Scale", 50, 200, 100)
+    addSlider(appearance, "opacity", "Background opacity", 0, 100, 90)
+    addToggle(appearance, "biomeColors", "Biome colors", true)
+    addToggle(appearance, "showBackground", "Show background", true)
+    addToggle(appearance, "showBorders", "Show borders", true)
+
+    local frameCard = addCard(2, "Frame")
+    local move = UI:CreateButton(frameCard.content, {
+        text = "Move / Resize", width = 130, height = 22,
+        onClick = function()
+            self.db.lockFrame = false
+            self:Refresh()
+            if self.panel then self.panel:InvalidateAllTabs(); self.panel:Refresh() end
+        end,
+    })
+    frameCard.flow:Add(move)
+    local reset = UI:CreateButton(frameCard.content, {
+        text = "Reset Defaults", width = 130, height = 22,
+        onClick = function() self:ResetDisplayDefaults() end,
+    })
+    frameCard.flow:Add(reset)
+
+    local sampleCard = addCard(1, "Live display sample")
+    local sample = CreateFrame("Frame", nil, sampleCard.content, "BackdropTemplate")
+    sample:SetSize(280, 64)
+    local opts = {
+        showIcons = self.db.showIcons, showText = self.db.showText,
+        layout = self.db.layout, opacity = self.db.opacity,
+        biomeColors = self.db.biomeColors,
+        showBackground = self.db.showBackground,
+        showBorders = self.db.showBorders,
+        topOffset = 4,
+    }
+    local _, _, height = self:RenderTiles(sample, { "forest", "wasteland" }, 280, opts)
+    sample:SetHeight(math.max(34, height))
+    sample:SetScale((tonumber(self.db.scale) or 100) / 100)
+    sampleCard.flow:Add(sample, { fill = true })
+
+    for _, card in ipairs({ general, layoutCard, appearance, frameCard, sampleCard }) do
+        card:AutoHeight()
+    end
+    for _, flow in ipairs(flows) do flow:Apply() end
+    frame:SetContentHeight(610)
+end
+
+function addon:DiagnosticsText()
+    local gathered = self:GatherSignals()
+    local list, source = Terrain.Resolve(gathered.signals)
+    local version = safeCall(C_AddOns and C_AddOns.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version")
+        or safeCall(_G.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version") or "unknown"
+    local build = type(GetBuildInfo) == "function" and select(4, GetBuildInfo()) or "unknown"
+    return table.concat({
+        "Addon: " .. tostring(version),
+        "Framework: " .. tostring(_G.RGXFramework and _G.RGXFramework.version or "unknown"),
+        "Client build: " .. tostring(build),
+        "Zone: " .. tostring(gathered.realZone or gathered.zoneText or "unknown"),
+        "Subzone: " .. tostring(gathered.subzone or gathered.minimap or "none"),
+        "Instance: " .. tostring(gathered.instanceName or "none") .. " (" .. tostring(gathered.instanceID or "none") .. ")",
+        "UI map: " .. tostring(gathered.mapID or "none"),
+        "Matched place: " .. tostring(gathered.placeName or "unknown"),
+        "Area ID: " .. tostring(gathered.areaID or "none"),
+        "Detection source: " .. tostring(source),
+        "Biomes: " .. biomeListText(list),
+        "Localized area names indexed: " .. tostring(gathered.areaIndexCount or 0),
+    }, "\n")
+end
+
+function addon:SetDebugActive(active)
+    if not self._debugWrench or not self._debugWrench.gear then return end
+    if active then
+        self._debugWrench.gear:SetDesaturated(false)
+        self._debugWrench.gear:SetVertexColor(0.2, 0.85, 1)
+    else
+        self._debugWrench.gear:SetDesaturated(true)
+        self._debugWrench.gear:SetVertexColor(0.55, 0.55, 0.55)
+    end
+end
+
+function addon:BuildDebugTab(frame)
+    local UI = assert(_G.RGXFramework:GetUI())
+    local canvas = frame._rgxCanvas or frame
+    local card = UI:CreateCard(canvas, { title = "Terrain diagnostics" })
+    card:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, 0)
+    card:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, 0)
+    local text = UI:CreateLabel(card.content, {
+        text = self:DiagnosticsText(), size = "small", color = "muted", wrap = true,
+    })
+    card.flow:Add(text, { fill = true })
+    local copy = UI:CreateButton(card.content, {
+        text = "Copy diagnostics", width = 140, height = 22,
+        onClick = function()
+            _G.RGXFramework:ShowExportDialog("Terrain Indicator diagnostics", self:DiagnosticsText())
+        end,
+    })
+    card.flow:Add(copy)
+    card:AutoHeight()
+    frame:SetContentHeight(330)
+    frame:HookScript("OnShow", function() self:SetDebugActive(true) end)
+    frame:HookScript("OnHide", function() self:SetDebugActive(false) end)
+end
+
+function addon:BuildOptionsPanel()
+    local UI = assert(_G.RGXFramework:GetUI())
+    local r, g, b = Terrain.BiomeColor("forest")
+    self.panel = UI:CreateOptionsPanel({
+        addonName = "RGXTerrainTypeDisplay",
+        title = "|cff58be81RGX|r |cffffffffTerrain Indicator!|r",
+        icon = Terrain.IconPath("forest"),
+        subtitle = "Track active biomes in World of Warcraft Forever",
+        width = 760,
+        height = 632,
+        maxPerRow = 3,
+        theme = { primary = { r, g, b } },
+        tabs = {
+            { text = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
+              content = function(frame) self:BuildGeneralTab(frame) end },
+            { text = "Profiles", icon = "Interface\\Icons\\Ability_Marksmanship",
+              content = function(frame)
+                  UI:CreateProfilesPanel(frame._rgxCanvas or frame, {
+                      db = self.db,
+                      title = "Profiles",
+                      description = "Create, switch, and manage saved terrain display profiles.",
+                      onChange = function() self:Refresh() end,
+                  })
+                  frame:SetContentHeight(330)
+              end },
+            { text = "Debug", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+              content = function(frame) self:BuildDebugTab(frame) end },
+        },
+    })
+
+    if self.panel._versionText then
+        self._debugWrench = UI:CreateConfigButton(self.panel._versionText, {
+            width = 18, height = 18, x = 6,
+            tooltip = "Open terrain diagnostics",
+            onClick = function() self.panel:SelectTab(3) end,
+        })
+        self._debugWrench.gear:SetTexture("Interface\\Icons\\INV_Misc_Wrench_01")
+        self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
+        self:SetDebugActive(false)
+    end
+    if self.db.OnProfileChanged then
+        self.db:OnProfileChanged(function()
+            if self.panel then
+                self.panel:InvalidateAllTabs()
+                self.panel:Refresh()
+            end
+        end)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Slash commands: /ttd
+--------------------------------------------------------------------------------
+
 function addon:PrintHelp()
-    self:Print("RGX | Terrain Type Display (Forever)")
+    self:Print("RGX | Terrain Indicator (Forever)")
     self:Print("  /ttd                - open options")
     self:Print("  /ttd debug          - print what the client reports here")
     self:Print("  /ttd set <biomes>   - bind current subzone/wing (map when no subzone)")
@@ -891,7 +1203,6 @@ function addon:PrintHelp()
     self:Print("  /ttd setmap <biomes> - bind exact current UI map/floor")
     self:Print("  /ttd setinstance <biomes> - bind whole current dungeon/raid")
     self:Print("  /ttd clear          - remove the binding here")
-    self:Print("  /ttd preview <biome> - show a biome for 10 seconds (e.g. /ttd preview snowy)")
     self:Print("  Biomes: forest, marsh, wasteland, desert, snowy, mountain, haunted, underground, volcanic, city")
 end
 
@@ -937,21 +1248,6 @@ function addon:HandleSlash(msg)
         self._lastReport = g
         self._lastList = list
         self._lastSource = source
-        return
-    end
-
-    if cmd == "preview" then
-        local list, bad = Terrain.ParseBiomeList(rest)
-        if #list == 0 then
-            self:Print("preview needs a biome, e.g. /ttd preview snowy" ..
-                (bad and (" (unknown word: " .. bad .. ")") or ""))
-            return
-        end
-        self._previewKey = list[1]
-        local now = safeNumber(safeCall(_G.GetTime))
-        self._previewExpires = (type(now) == "number" and now or 0) + 10
-        self:Refresh()
-        self:Print("previewing " .. Terrain.BiomeLabel(list[1]) .. " for 10 seconds")
         return
     end
 
