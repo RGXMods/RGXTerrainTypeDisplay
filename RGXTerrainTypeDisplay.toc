@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Version: v0.1.0
-## Title: RGX | Terrain Type Display
-## Notes: Shows your current WoW Forever biome(s) on screen - forest, marsh, wasteland, desert, snowy, mountain, haunted, underground, volcanic, city. |n|r  |cff58be81/ttd -|r Open options panel
+## Version: 1.0.0
+## Title: |cff8b1538RGX|r |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r |cffed6b85I|r|cffffffffndicator|r
+## Notes: Compact buff-style indicator of your active WoW Forever biomes and terrain-dependent gear eligibility. |n|r  |cff58be81/ttd -|r Open options panel
 ## Author: DonnieDice
 ## Category: RGX
 ## Group: RGX
@@ -9,6 +9,7 @@
 ## X-RGX-Framework-MinVersion: 2.17.7
 ## X-RGX-Contract-Format: 1
 ## SavedVariables: RGXTerrainTypeDisplayDB
-## IconTexture: Interface\AddOns\RGX-Framework\media\logo.tga
+## IconTexture: Interface\AddOns\RGX-Framework\media\round.tga
 
+data/areas.lua
 RGXTerrainTypeDisplay.lua

@@ -1,17 +1,19 @@
-# RGX Terrain Type Display
+# RGX Terrain Indicator
 
-Forever-only on-screen biome display (`RGX | Terrain Type Display`, Interface **16001**).
-Single Lua file, no XML. GitLab project `rgxmods/warcraft/RGXTerrainTypeDisplay` is
+Forever-only compact terrain-buff HUD (`RGX | Terrain Indicator!`, Interface **16001**, TOC version **1.0.0**).
+Two runtime Lua files plus original TGA icons, no XML. GitLab project `rgxmods/warcraft/RGXTerrainTypeDisplay` is
 authoritative; GitHub is the downstream mirror only.
 
 ## Layout
 
 - `RGXTerrainTypeDisplay.toc` — manifest. Owns `## Interface: 16001`, version, title, and
   `SavedVariables: RGXTerrainTypeDisplayDB`. Keep in sync with README facts.
-- `RGXTerrainTypeDisplay.lua` — everything. Pure `Terrain` module first (biome data,
-  keyword classification, layered `Resolve`), then the declarative `RGXAddon` call,
-  then WoW-facing glue (signal gathering, frame, slash). Detection logic stays pure so
-  `tests/detect_test.lua` can exercise it offline.
+- `data/areas.lua` — generated areaID→biomes game data (wago.tools DB2 build 1.60.1.71309).
+  Regenerate with `tools/generate_area_data.py`; do not hand-edit.
+- `RGXTerrainTypeDisplay.lua` — pure `Terrain` detection/layout module first, declarative
+  `RGXAddon` call, location gathering, shared buff-tile renderer, custom RGX options and slash commands.
+  Detection and tile layout stay pure for tests. The live HUD and inline sample share `RenderTiles`.
+- `media/icons/*.tga` — ten original 64×64 icons from `tools/generate_icons.py`.
 - `tests/detect_test.lua` — offline stub harness (`lua5.1 tests/detect_test.lua`).
 
 ## Detection contract (do not regress)
@@ -20,14 +22,17 @@ Forever has no biome API (pinned Forever 1.60.1 UI source @ `733304d` has no
 Terrain/Biome namespace). Resolution order, highest first:
 
 1. `/ttd preview` (temporary, 10s)
-2. User bindings: subzone (`/ttd set`) > zone (`/ttd setzone`) — stored in
+2. User bindings: subzone/wing > exact UI map > instance > zone — stored in
    `db.customZones`, reassign a whole-table copy when changing them.
-3. Shipped subzone table > shipped zone table (multi-biome lists; first entry
-   is primary/colour).
-4. Word-boundary keyword guess on subzone, then zone name.
-5. Unknown (empty list) — never invent a biome.
+3. Most-specific known runtime place: subzone/minimap > instance > current map >
+   real zone > parent map chain. Never let a parent zone override a known instance.
+4. Localized areaID index (C_Map.GetAreaInfo) merged with shipped English rows;
+   instance-name aliases cover Sunken Temple, The/Stormwind Stockade, Deadmines and
+   Ahn'Qiraj Temple.
+5. Word-boundary keyword guess, then Unknown — never invent a biome.
 
-`IsSwimming`/`IsFlying` are overlay states with 2-reading debounce, **not** biomes.
+The HUD has no minimap integration, login notifications, zone-title line, equipment manager or separate preview window. It is locked by default; unlock exposes drag/resize chrome. Unknown terrain hides it. Icons are 18px, tiles 26px high with 4px padding/spacing; horizontal wraps, vertical stacks. Scale affects the whole frame, background opacity affects backgrounds only.
+
 Biome keys are canonical: forest, marsh, wasteland, desert, snowy, mountain,
 haunted, underground, volcanic, city. Aliases (grassland, swamp, cavern, ice,
 sand, jungle, lava...) canonicalise on input only; never store alias keys.
@@ -39,7 +44,9 @@ attribution; never copy a competitor addon's code or generated files.
 ## Building With RGX-Framework
 
 - Contract first: declarative `RGXAddon(name, opts)` with shipped keys only
-  (`docs/DECLARATIVE-API.md` in RGX-Framework). MCP loop before UI/event/timer
+  (`docs/DECLARATIVE-API.md` in RGX-Framework). The custom `UI:CreateOptionsPanel`
+  is justified by the BLU-family subtitle/icon tabs/inline sample/wrench; it uses
+  shared RGX controls and `UI:CreateProfilesPanel`, not a parallel UI framework. MCP loop before UI/event/timer
   code: `rgx_get_contract` -> `rgx_generate_addon` -> `rgx_validate_addon` ->
   `rgx_audit_lua`.
 - Forbidden: raw `C_Timer`, manual event frames, `SLASH_` globals, raw aura
