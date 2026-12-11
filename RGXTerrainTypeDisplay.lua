@@ -38,10 +38,35 @@ local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 
 -- BLU chat format: icon prefix, then a coloured bracketed product tag.
 local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
-local DISPLAY_TITLE = "|cff8b1538RGX|r |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r "
-    .. "|cffed6b85I|r|cffffffffndicator|r"
-local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. DISPLAY_TITLE .. "|cffffffff]|r"
+local RGX_LABEL = "|cff8b1538RGX|r"
+local TITLE_SUFFIX = " |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r |cffed6b85I|r|cffffffffndicator|r"
+local DISPLAY_TITLE = RGX_LABEL .. TITLE_SUFFIX
+local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r" .. TITLE_SUFFIX
 local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
+local PREVIEW_BANNER_HEIGHT = 100
+
+local DISPLAY_STYLE = {
+    showIcons = true, iconSize = 18, showText = true, textSize = 11,
+    sortOrder = "detection", layout = "Horizontal", opacity = 90,
+    biomeColors = true, showBackground = true, showBorders = true,
+}
+
+local DISPLAY_PRESETS = {
+    { name = "Standard", style = {} },
+    { name = "Icons Only", style = { showText = false } },
+    { name = "Names Only", style = { showIcons = false } },
+    { name = "Vertical", style = { layout = "Vertical" } },
+    { name = "Large Labels", style = { textSize = 16, iconSize = 24 } },
+    { name = "Borderless", style = { showBackground = false, showBorders = false } },
+}
+
+local function setDisplayStyle(db, style)
+    for key, default in pairs(DISPLAY_STYLE) do
+        local value = style[key]
+        if value == nil then value = default end
+        db[key] = value
+    end
+end
 
 local RGX = _G.RGXFramework
 if type(RGX) ~= "table" or type(RGX.RequireContract) ~= "function" then
@@ -887,6 +912,9 @@ function addon:RenderTiles(host, biomes, width, opts)
                 GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
                 GameTooltip:AddLine(Terrain.BiomeLabel(widget._biome))
                 GameTooltip:AddLine("Terrain-dependent equipment bonuses keyed to this biome are eligible here.", 0.75, 0.75, 0.75, true)
+                if host._click then
+                    GameTooltip:AddLine("Ctrl + left-drag to move; Alt + left-click for options.", 0.75, 0.75, 0.75, true)
+                end
                 GameTooltip:Show()
             end)
             tile:SetScript("OnLeave", function()
@@ -898,6 +926,9 @@ function addon:RenderTiles(host, biomes, width, opts)
             end)
             tile:SetScript("OnDragStop", function()
                 if host._stopDrag then host._stopDrag() end
+            end)
+            tile:SetScript("OnClick", function(_, button)
+                if host._click then host._click(button) end
             end)
             host._tilePool[index] = tile
         end
@@ -938,9 +969,7 @@ function addon:RenderTiles(host, biomes, width, opts)
     return placements, requiredWidth, requiredHeight
 end
 
--- The options sample occupies the standard panel banner used by SQP. The
--- framework owns the banner surface and divider; only its height changes, so
--- the existing tab/content anchors reflow without any duplicate preview card.
+-- Keep the tabs and page anchored at the same height for either orientation.
 function addon:RefreshSample(force)
     local sample = self._sampleFrame
     if not sample or type(self.db) ~= "table" then return end
@@ -977,18 +1006,20 @@ function addon:RefreshSample(force)
             .. " — |r|cffed6b85" .. tostring(opts.layout or "Horizontal") .. "|r")
     end
     -- The overall HUD scale is deliberately not previewed: it scales the whole
-    -- window and is not a tile setting. Preview tiles render at their real size,
-    -- only shrinking if an unusually large icon/text combination would overflow
-    -- the banner width.
+    -- window and is not a tile setting. Shrink only when the content needs
+    -- more room than the fixed banner gives it.
     local available = math.max(40, sampleWidth - 28)
     local _, requiredWidth, requiredHeight = self:RenderTiles(
         host, biomes, available, opts)
-    local previewScale = Terrain.FitPreviewScale(1, requiredWidth, available)
+    local topInset, bottomInset = 26, 10
+    local availableHeight = PREVIEW_BANNER_HEIGHT - topInset - bottomInset
+    local previewScale = math.min(Terrain.FitPreviewScale(1, requiredWidth, available),
+        availableHeight / requiredHeight)
+    local top = topInset + (availableHeight - requiredHeight * previewScale) / 2
     host:SetScale(previewScale)
     host:ClearAllPoints()
-    host:SetPoint("TOP", sample, "TOP", 0, -26)
+    host:SetPoint("TOP", sample, "TOP", 0, -top / previewScale)
     host:SetSize(requiredWidth, requiredHeight)
-    sample:SetHeight(math.ceil(26 + requiredHeight * previewScale + 10))
 end
 
 function addon:BuildPreviewSection(banner)
@@ -999,8 +1030,7 @@ function addon:BuildPreviewSection(banner)
     self._sampleFrame = banner
     self._sampleCaption = caption
     self:RefreshSample(true)
-    -- Panel resizing changes the wrap width. Height-only changes caused by
-    -- RefreshSample itself are ignored by its unchanged-content key.
+    -- Panel resizing changes the wrap width.
     banner:HookScript("OnSizeChanged", function() self:RefreshSample() end)
     banner:HookScript("OnShow", function() self:RefreshSample(true) end)
     return banner
@@ -1010,16 +1040,18 @@ function addon:SaveFramePosition()
     local frame = self._frame
     if not frame or type(self.db) ~= "table" then return end
     frame:StopMovingOrSizing()
-    local point, _, _, x, y = frame:GetPoint()
-    if type(x) == "number" and type(y) == "number" then
-        self.db.frameX = x
-        self.db.frameY = y
-        self.db.framePoint = point
-    end
+    local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local left = frame:GetLeft() - UIParent:GetCenter() * ratio
+    local top = frame:GetTop() - UIParent:GetTop() * ratio
+    -- Native moving can choose a different screen anchor on release.
+    -- Normalize to the same relative point the saved layout restores.
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "TOP", left, top)
+    self.db.framePoint, self.db.frameX, self.db.frameY = "TOPLEFT", left, top
 end
 
 function addon:BuildFrame()
-    local frame = CreateFrame("Frame", "RGXTerrainTypeDisplayFrame", UIParent, "BackdropTemplate")
+    local frame = CreateFrame("Button", "RGXTerrainTypeDisplayFrame", UIParent, "BackdropTemplate")
     local width = type(self.db) == "table" and tonumber(self.db.frameWidth) or 260
     local height = type(self.db) == "table" and tonumber(self.db.frameHeight) or 34
     frame:SetSize(width or 260, height or 34)
@@ -1039,11 +1071,21 @@ function addon:BuildFrame()
     frame._dragText:SetText("Unlocked — drag tiles to move, corner to scale")
     frame._dragText:SetTextColor(0.35, 0.75, 0.55)
 
+    local moving = false
     frame._startDrag = function()
-        if self.db and self.db.lockFrame then return end
+        if IsAltKeyDown() or (self.db.lockFrame ~= false and not IsControlKeyDown()) then return end
+        moving = true
         frame:StartMoving()
     end
-    frame._stopDrag = function() self:SaveFramePosition() end
+    frame._stopDrag = function()
+        if not moving then return end
+        moving = false
+        self:SaveFramePosition()
+    end
+    frame._click = function(button)
+        if button == "LeftButton" and IsAltKeyDown() then self:HandleSlash("") end
+    end
+    frame:SetScript("OnClick", function(_, button) frame._click(button) end)
     frame:SetScript("OnDragStart", frame._startDrag)
     frame:SetScript("OnDragStop", frame._stopDrag)
 
@@ -1261,16 +1303,12 @@ function addon:ShowChangelog()
 end
 
 function addon:ResetDisplayDefaults()
-    local defaults = {
-        enabled = true, lockFrame = true, showIcons = true, showText = true,
-        iconSize = 18, textSize = 11,
-        sortOrder = "detection",
-        layout = "Horizontal", scale = 100, opacity = 90,
-        biomeColors = true, showBackground = true, showBorders = true,
-        frameWidth = 260, frameHeight = 34,
-        framePoint = nil, frameX = nil, frameY = nil,
-    }
-    for key, value in pairs(defaults) do self.db[key] = value end
+    setDisplayStyle(self.db, DISPLAY_STYLE)
+    self.db.enabled = true
+    self.db.lockFrame = true
+    self.db.scale = 100
+    self.db.frameWidth = 260
+    self.db.frameHeight = 34
     self.db.framePoint = nil
     self.db.frameX = nil
     self.db.frameY = nil
@@ -1283,6 +1321,11 @@ function addon:ResetDisplayDefaults()
         self.panel:InvalidateAllTabs()
         self.panel:Refresh()
     end
+end
+
+function addon:ApplyDisplayPreset(preset)
+    setDisplayStyle(self.db, preset.style)
+    if self.panel then self.panel:InvalidateAllTabs() end
 end
 
 function addon:CreateOptionCardBuilder(frame)
@@ -1623,7 +1666,7 @@ function addon:BuildOptionsPanel()
             primary = { 0.929, 0.420, 0.522 },
             accent = { 0.545, 0.082, 0.220 },
         },
-        bannerHeight = 84,
+        bannerHeight = PREVIEW_BANNER_HEIGHT,
         banner = function(frame) self:BuildPreviewSection(frame) end,
         tabs = {
             { text = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
@@ -1636,9 +1679,13 @@ function addon:BuildOptionsPanel()
                       db = self.db,
                       title = "Profiles",
                       description = "Create, switch, and manage saved terrain display profiles.",
+                      height = 176,
+                      presets = DISPLAY_PRESETS,
+                      pagedPresets = true,
+                      onPreset = function(preset) self:ApplyDisplayPreset(preset) end,
                       onChange = function() self:Refresh() end,
                   })
-                  frame:SetContentHeight(330)
+                  frame:SetContentHeight(350)
               end },
         },
     })

@@ -18,7 +18,7 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 - **Icons and text** by default: Blizzard zone artwork at 18×18, full biome names, biome-colored text.
 - **Compact dimensions:** 4px padding and spacing, 12–28px icons, 8–16px text.
 - **Top-center default position**, saved across reloads.
-- **Locked by default.** Unlock to drag and use the bottom-right resize handle; locking hides all editing chrome.
+- **Locked by default.** Ctrl + left-drag anywhere on the HUD to move it, or unlock it for ordinary dragging and corner scaling. Alt + left-click the HUD to open options.
 - **Horizontal layout** wraps tiles within available width; **Vertical** uses one tile per row.
 - **50–200% scale** affects icons, text and spacing together. The unlocked corner handle scales the whole HUD, so it never leaves blank width.
 - **Background opacity** affects backgrounds only — icons and text stay fully opaque.
@@ -47,7 +47,7 @@ All styles use the same renderer and can be changed live:
 - **Display — Arrangement:** Horizontal or Vertical orientation, detection/name tile order and overall scale.
 - **Display — Tile style:** Tile background, Tile borders and Background opacity.
 - **Live preview:** the banner uses the actual active biome list and the same tile code, sizes and order as the HUD. Overall scale is deliberately not previewed.
-- **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. Profile changes immediately update the HUD.
+- **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. The paginated Presets card applies a display style to the current profile without changing the HUD's position, overall scale, or lock state.
 - **Debug:** the bug icon beside the version opens the Debug Options page, with a master switch and a two-column grid of diagnostic scopes.
 
 Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.

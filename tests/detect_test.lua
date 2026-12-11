@@ -427,6 +427,17 @@ check("reset restores the default top-center anchor",
     resetPoint[1] == "TOP" and resetPoint[3] == "TOP" and
     resetPoint[4] == 0 and resetPoint[5] == -24 and stubAddon.db.lockFrame == true)
 
+stubAddon.db = { framePoint = "CENTER", frameX = 15, frameY = -30, scale = 140,
+    lockFrame = true, layout = "Vertical", iconSize = 24, showWelcomeMessage = false }
+stubAddon:ApplyDisplayPreset({ style = { showText = false } })
+check("a display preset replaces the previous style, including false values",
+    stubAddon.db.showIcons and stubAddon.db.showText == false
+    and stubAddon.db.layout == "Horizontal" and stubAddon.db.iconSize == 18)
+check("a display preset preserves position, scale, lock and welcome settings",
+    stubAddon.db.framePoint == "CENTER" and stubAddon.db.frameX == 15
+    and stubAddon.db.frameY == -30 and stubAddon.db.scale == 140
+    and stubAddon.db.lockFrame and stubAddon.db.showWelcomeMessage == false)
+
 stubAddon.db = {}
 stubAddon:ApplyDbToFrame()
 check("locked HUD hides title and resize handle",
@@ -506,8 +517,30 @@ handle.scripts.OnMouseDown(handle, "LeftButton")
 check("relocking preserves the last scale and disables drag input",
     hud:GetScale() == 0.75 and not handle.scripts.OnUpdate)
 
+local altDown, ctrlDown = false, false
+IsAltKeyDown = function() return altDown end
+IsControlKeyDown = function() return ctrlDown end
+local dragStarts = 0
+hud.StartMoving = function() dragStarts = dragStarts + 1 end
+local tile = hud._tilePool[1]
+tile.scripts.OnDragStart()
+check("ordinary drag cannot move a locked HUD", dragStarts == 0)
+ctrlDown = true
+tile.scripts.OnDragStart()
+tile.scripts.OnDragStop()
+check("Ctrl-left-drag can move the HUD from a tile while locked", dragStarts == 1)
+
+local handleSlash = stubAddon.HandleSlash
+local opened
+stubAddon.HandleSlash = function(_, message) opened = message end
+altDown = true
+tile.scripts.OnClick(tile, "LeftButton")
+check("Alt-left-click on a tile uses the normal options entry point", opened == "")
+stubAddon.HandleSlash = handleSlash
+
 local sampleBanner = widget()
 sampleBanner._sizeW = 360
+sampleBanner._sizeH = 100
 sampleBanner.preview = widget()
 stubAddon._sampleFrame = sampleBanner
 stubAddon._sampleCard = nil
@@ -519,16 +552,18 @@ check("preview renders the detected Blackrock biomes",
 stubAddon.db.showText = false
 stubAddon:RefreshSample(true)
 check("preview canvas shrinks dynamically for icons-only style",
-    sampleBanner.preview._sizeW < sampleWidthFull and sampleBanner._sizeH == 70)
+    sampleBanner.preview._sizeW < sampleWidthFull
+    and sampleBanner.preview._sizeH == 34 and sampleBanner._sizeH == 100)
 stubAddon.db.showText = true
 stubAddon.db.layout = "Vertical"
 stubAddon:RefreshSample(true)
-check("preview banner grows dynamically for vertical layout",
-    sampleBanner.preview._sizeH == 94 and sampleBanner._sizeH == 130)
+check("vertical tiles fit while the banner holds the tabs at the same height",
+    sampleBanner._sizeH == 100 and sampleBanner.preview._sizeH == 94
+    and math.abs(sampleBanner.preview:GetScale() * 94 - 64) < 0.01)
 stubAddon.db.scale = 200
 stubAddon:RefreshSample(true)
 check("overall HUD scale does not resize the preview",
-    sampleBanner._sizeH == 130 and sampleBanner.preview._sizeH == 94
+    sampleBanner._sizeH == 100 and sampleBanner.preview._sizeH == 94
     and sampleBanner.preview._sizeW <= 190)
 stubAddon.db.scale = 100
 check("preview scale cap keeps tiles inside the banner",
