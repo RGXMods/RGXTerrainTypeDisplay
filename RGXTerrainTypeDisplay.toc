@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Version: 1.0.0
-## Title: |cff8b1538RGX|r |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r |cffed6b85I|r|cffffffffndicator|r
+## Title: |cff8b1538RGX|r |cffffffff|| Terrain Indicator|r
 ## Notes: Compact buff-style indicator of your active WoW Forever biomes and terrain-dependent gear eligibility. |n|r  |cff58be81/ttd -|r Open options panel
 ## Author: DonnieDice
 ## Category: RGX

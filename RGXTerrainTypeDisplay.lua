@@ -39,7 +39,7 @@ local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 -- BLU chat format: icon prefix, then a coloured bracketed product tag.
 local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
 local RGX_LABEL = "|cff8b1538RGX|r"
-local TITLE_SUFFIX = " |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r |cffed6b85I|r|cffffffffndicator|r"
+local TITLE_SUFFIX = " |cffffffff|| Terrain Indicator|r"
 local DISPLAY_TITLE = RGX_LABEL .. TITLE_SUFFIX
 local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r" .. TITLE_SUFFIX
 local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
@@ -1290,13 +1290,12 @@ function addon:ShowChangelog()
     local UI = assert(_G.RGXFramework:GetUI())
     local dialog = self._changelogDialog
     if not dialog then
-        dialog = UI:CreateConfigDialog(UIParent, {
+        dialog = UI:CreateConfigDialog(self.panel, {
             name = "RGXTerrainIndicatorChangelog",
             title = "Terrain Indicator changelog",
             width = 540, height = 220,
         })
-        dialog:SetPoint("CENTER")
-        dialog.titleText:SetTextColor(self.panel._versionText:GetTextColor())
+        dialog:SetPoint("CENTER", UIParent, "CENTER")
         local body = UI:CreateLabel(dialog, {
             text = "", size = "small", width = 500,
         })
@@ -1437,6 +1436,7 @@ function addon:BuildGeneralTab(frame)
         text = "Reset Defaults", width = 130, height = 22,
         onClick = function()
             UI:Confirm({
+                parent = frame,
                 title = "Reset Terrain Indicator",
                 message = "Restore the HUD position, size, layout and appearance to their defaults?",
                 confirm = "Reset", cancel = "Cancel",
