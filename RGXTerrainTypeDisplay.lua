@@ -493,6 +493,15 @@ function Terrain.ComputeLayout(biomes, frameWidth, opts, measure)
     return placements, math.max(40, maxRight), height
 end
 
+-- The saved width is a wrap limit, not a fixed canvas: the window hugs the
+-- tiles it actually shows so a wide past resize never leaves an empty strip.
+-- The floor leaves room for the "unlocked" caption above the tiles.
+function Terrain.FitWidth(requiredWidth, minWidth)
+    local needed = math.max(40, tonumber(requiredWidth) or 40)
+    local floor = math.max(40, tonumber(minWidth) or 40)
+    return math.max(needed, floor)
+end
+
 --------------------------------------------------------------------------------
 -- Addon declaration (RGX-Framework declarative contract)
 --------------------------------------------------------------------------------
@@ -997,12 +1006,16 @@ function addon:Refresh()
         topOffset = self.db.lockFrame == false and 28 or 4,
     }
     local width = tonumber(self.db.frameWidth) or 260
-    local _, _, requiredHeight = self:RenderTiles(frame, list, width, opts)
+    local _, requiredWidth, requiredHeight = self:RenderTiles(frame, list, width, opts)
     if not frame._resizing then
-        -- Height follows the wrapped rows; only the width is user-resized.
-        -- (Persisting a tall unlocked height would leave an empty strip
-        -- behind after relocking or widening the frame.)
-        frame:SetSize(width, math.max(34, requiredHeight))
+        -- Height follows the wrapped rows and the width hugs the tiles; the
+        -- saved width only limits where they wrap, so an old wide resize never
+        -- leaves an empty strip. Unlocked mode reserves room for its caption.
+        local minWidth = 40
+        if self.db.lockFrame == false and frame._dragText then
+            minWidth = math.ceil((frame._dragText:GetStringWidth() or 0) + 20)
+        end
+        frame:SetSize(Terrain.FitWidth(requiredWidth, minWidth), math.max(34, requiredHeight))
     end
     self._lastReport, self._lastList, self._lastSource = gathered, list, source
 end

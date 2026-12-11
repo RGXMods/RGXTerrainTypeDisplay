@@ -253,6 +253,19 @@ check("display cannot collapse into an invisible no-icon/no-text tile",
 tiles = Terrain.ComputeLayout({}, 260, {})
 check("unknown terrain produces zero active tiles", #tiles == 0)
 
+-- --- Window hugs its tiles -----------------------------------------------------
+check("fit width hugs a narrow two-tile row",
+    Terrain.FitWidth(150, 40) == 150)
+check("fit width never drops below the unlock caption floor",
+    Terrain.FitWidth(120, 168) == 168)
+check("fit width ignores a stale wide canvas",
+    Terrain.FitWidth(180, 40) < 260)
+tiles, requiredWidth = Terrain.ComputeLayout({ "forest", "wasteland" }, 880, {
+    showIcons = true, showText = true, layout = "Horizontal",
+}, function(label) return #label * 7 end)
+check("saved 880px wrap width does not leave an empty strip",
+    Terrain.FitWidth(requiredWidth, 40) == requiredWidth and requiredWidth < 880)
+
 -- --- Full nested runtime collector ---------------------------------------------
 GetRealZoneText = function() return "Blackrock Mountain" end
 GetZoneText = function() return "Blackrock Mountain" end
