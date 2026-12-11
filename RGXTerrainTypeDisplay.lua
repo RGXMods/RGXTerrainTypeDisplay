@@ -39,9 +39,10 @@ local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 -- BLU chat format: icon prefix, then a coloured bracketed product tag.
 local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
 local RGX_LABEL = "|cff8b1538RGX|r"
-local TITLE_SUFFIX = " |cffffffff|| Terrain Indicator|r"
-local DISPLAY_TITLE = RGX_LABEL .. TITLE_SUFFIX
-local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r" .. TITLE_SUFFIX
+local DISPLAY_TITLE = RGX_LABEL
+    .. " |cffffffff|| |r|cffed6b85T|r|cfffffffferrain |r|cffed6b85I|r|cffffffffndicator|r"
+local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r"
+    .. " |cffffffff|| Terrain Indicator|r"
 local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
 local PREVIEW_BANNER_HEIGHT = 100
 
