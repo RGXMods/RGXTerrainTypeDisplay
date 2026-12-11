@@ -80,6 +80,15 @@ if type(RGX) ~= "table" or type(RGX.RequireContract) ~= "function" then
 end
 RGX:RequireContract("RGXTerrainTypeDisplay", 1, "2.17.7")
 
+-- The bundled lookup keeps the existing minimum Framework release usable.
+-- Once the shared resolver is in a published Framework version, raise the
+-- minimum and retire the compatibility copy.
+local sharedWorldMap = type(RGX.GetWorldMap) == "function" and RGX:GetWorldMap()
+if sharedWorldMap and (type(sharedWorldMap.BuildForeverBiomeIndex) ~= "function"
+    or type(sharedWorldMap.FindForeverBiomes) ~= "function") then
+    sharedWorldMap = nil
+end
+
 --------------------------------------------------------------------------------
 -- Terrain data + pure resolution logic (no WoW calls in here: testable offline)
 --------------------------------------------------------------------------------
@@ -832,10 +841,15 @@ end
 
 function addon:BuildAreaIndex()
     if self._areaNameIndex then return self._areaNameIndex end
-    self._areaNameIndex = Terrain.BuildAreaNameIndex(function(areaID)
+    local function getAreaName(areaID)
         if type(C_Map) ~= "table" then return nil end
         return callText(C_Map.GetAreaInfo, areaID)
-    end)
+    end
+    if sharedWorldMap then
+        self._areaNameIndex = sharedWorldMap:BuildForeverBiomeIndex(getAreaName)
+    else
+        self._areaNameIndex = Terrain.BuildAreaNameIndex(getAreaName)
+    end
     return self._areaNameIndex
 end
 
@@ -846,7 +860,12 @@ function addon:GatherSignals()
     local subzoneKey = Terrain.NormalizeName(namedWing)
     local zoneKey = Terrain.NormalizeName(location.zone)
     local areaIndex = self:BuildAreaIndex()
-    local place, placeSource, placeName, areaID = Terrain.FindKnownPlace(location.candidates, areaIndex)
+    local place, placeSource, placeName, areaID
+    if sharedWorldMap then
+        place, placeSource, placeName, areaID = sharedWorldMap:FindForeverBiomes(location.candidates, areaIndex)
+    else
+        place, placeSource, placeName, areaID = Terrain.FindKnownPlace(location.candidates, areaIndex)
+    end
 
     local signals = {
         customMap = location.mapID and custom["map:" .. location.mapID] or nil,
@@ -856,9 +875,11 @@ function addon:GatherSignals()
         customZone = location.zone and (custom[location.zone] or (zoneKey and custom["zone:" .. zoneKey])) or nil,
         place = place,
         placeSource = placeSource,
-        subzone = location.subzone and Terrain.SUBZONES[location.subzone] or nil,
-        zone = location.zone and Terrain.ZONES[location.zone] or nil,
     }
+    if not sharedWorldMap then
+        signals.subzone = location.subzone and Terrain.SUBZONES[location.subzone] or nil
+        signals.zone = location.zone and Terrain.ZONES[location.zone] or nil
+    end
 
     local swimming, flying = currentStates()
     -- Two consecutive identical readings before a live-state overlay flips.

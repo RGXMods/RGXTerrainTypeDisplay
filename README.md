@@ -75,6 +75,8 @@ If none of the reported places match known data or a custom binding, the HUD sta
 Instance IDs, UI map IDs and area IDs are different identifier domains and are never interchanged. Named-wing bindings override exact-map bindings, which override instance and zone bindings.
 
 The DB2 area table adds Volcanic areas that early public guides had not confirmed. The original English guide table remains as a primary-biome ordering supplement, not as the sole source of truth.
+When RGX-Framework exposes its shared Forever biome resolver, the HUD uses that
+lookup. The bundled data supports older compatible Framework releases.
 
 API evidence is pinned to Forever UI source `Gethe/wow-ui-source@733304ddcbc8d5253be566457fd2e95f59985d76`: `ZoneScriptDocumentation.lua`, `InstanceDocumentation.lua:103,170`, `MapDocumentation.lua:49,312,696-707`, and `MapConstantsDocumentation.lua:90-105`.
 
