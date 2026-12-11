@@ -155,6 +155,13 @@ check("gathered names from stubs", gathered.zone == "Test Zone" and gathered.sub
 stubAddon:HandleSlash("clear")
 check("/ttd clear removes binding", stubAddon._customZones["Grassy Subzone"] == nil)
 
+local previousSubzone = GetSubZoneText
+GetSubZoneText = function() return "Unmapped Frozen Test Room" end
+local unmatched = stubAddon:GatherSignals()
+got, src = Terrain.Resolve(unmatched.signals)
+check("unmatched runtime location does not infer a biome from its name", #got == 0 and src == "unknown")
+GetSubZoneText = previousSubzone
+
 stubAddon._prints = {}
 stubAddon:HandleSlash("preview snowy")
 check("separate preview command is retired in favor of inline sample",

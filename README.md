@@ -47,8 +47,8 @@ All styles use the same renderer and can be changed live:
 
 `/ttd` opens the shared RGX settings panel.
 
-- **General:** Enable indicator, Lock frame, Show welcome message, Move / Resize and Reset Defaults.
-- **Welcome line:** icon-prefixed chat welcome and version, with a per-profile toggle.
+- **General — Indicator and Chat:** Enable the HUD and toggle the icon-prefixed welcome message with help and version.
+- **General — Position:** Lock the frame, enter Move / Resize, or restore HUD defaults.
 - **Version changelog:** click the version text in the panel header to open the release notes.
 - **Display — Icons:** Show biome icons and Icon size.
 - **Display — Labels:** Show biome names, Text size and Biome-colored text.
@@ -58,7 +58,7 @@ All styles use the same renderer and can be changed live:
 - **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. The paginated Presets card applies a display style to the current profile without changing the HUD's position, overall scale, or lock state.
 - **Debug:** the bug icon beside the version opens the Debug Options page, with a master switch and a two-column grid of diagnostic scopes.
 
-Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.
+Restore HUD defaults resets display settings and frame geometry. It does not delete custom biome bindings.
 
 ## Detection
 
@@ -69,7 +69,8 @@ Forever exposes **no current-biome API** and no direct current-area-ID API. Terr
 3. Current `C_Map` UI map and a bounded parent-map chain for nested dungeons and floors.
 4. Real zone and zone text.
 5. Localized AreaTable matches: `C_Map.GetAreaInfo(areaID)` maps the generated area data into the client's language.
-6. A conservative name-keyword fallback, or no result when nothing reliable matches.
+
+If none of the reported places match known data or a custom binding, the HUD stays hidden.
 
 Instance IDs, UI map IDs and area IDs are different identifier domains and are never interchanged. Named-wing bindings override exact-map bindings, which override instance and zone bindings.
 

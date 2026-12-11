@@ -858,11 +858,6 @@ function addon:GatherSignals()
         placeSource = placeSource,
         subzone = location.subzone and Terrain.SUBZONES[location.subzone] or nil,
         zone = location.zone and Terrain.ZONES[location.zone] or nil,
-        keyword = Terrain.ClassifyName(location.subzone)
-            or Terrain.ClassifyName(location.minimap)
-            or Terrain.ClassifyName(location.instanceName)
-            or Terrain.ClassifyName(location.mapName)
-            or Terrain.ClassifyName(location.zone),
     }
 
     local swimming, flying = currentStates()
@@ -1406,8 +1401,10 @@ function addon:BuildGeneralTab(frame)
 
     local indicator = B.addCard(1, "Indicator")
     B.addToggle(indicator, "enabled", "Enable indicator", true)
-    B.addToggle(indicator, "lockFrame", "Lock frame", true)
-    local welcome = B.UI:CreateSwitch(indicator.content, {
+    B.addNote(indicator, "The HUD hides when no biome is known. Use Display to change its appearance.")
+
+    local chat = B.addCard(1, "Chat")
+    local welcome = UI:CreateSwitch(chat.content, {
         key = "showWelcomeMessage", label = "Show welcome message",
         storage = self.db, default = true,
         onChange = function(value)
@@ -1417,10 +1414,11 @@ function addon:BuildGeneralTab(frame)
             end
         end,
     })
-    indicator.flow:Add(welcome, { fill = true })
-    B.addNote(indicator, "The welcome line includes the add-on version and is printed once per login. The preview above always reflects the terrain you are standing in and the settings on the Display page.")
+    chat.flow:Add(welcome, { fill = true })
+    B.addNote(chat, "Shows the addon version and help command once per login.")
 
     local frameCard = B.addCard(2, "Position")
+    B.addToggle(frameCard, "lockFrame", "Lock frame", true)
     local move = UI:CreateButton(frameCard.content, {
         text = "Move / Resize", width = 130, height = 22,
         onClick = function()
@@ -1433,7 +1431,7 @@ function addon:BuildGeneralTab(frame)
     })
     frameCard.flow:Add(move, { fill = true })
     local reset = UI:CreateButton(frameCard.content, {
-        text = "Reset Defaults", width = 130, height = 22,
+        text = "Restore HUD defaults", width = 130, height = 22,
         onClick = function()
             UI:Confirm({
                 parent = frame,
@@ -1445,9 +1443,9 @@ function addon:BuildGeneralTab(frame)
         end,
     })
     frameCard.flow:Add(reset, { fill = true })
-    B.addNote(frameCard, "Unlocking shows the editing controls without moving the HUD. Drag the corner to scale the whole HUD. Changes save automatically; lock again to hide the controls.")
+    B.addNote(frameCard, "Ctrl+left-drag moves the HUD while locked. Unlock to scale from the corner. Alt+left-click opens Options.")
 
-    B.finish(190)
+    B.finish(230)
 end
 
 function addon:BuildDisplayTab(frame)
