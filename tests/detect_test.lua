@@ -391,6 +391,18 @@ local function widget()
             return function(self) return self._sizeW end
         elseif key == "GetHeight" then
             return function(self) return self._sizeH end
+        elseif key == "GetFrameLevel" then
+            return function() return 1 end
+        elseif key == "SetScale" then
+            return function(self, scale) self._scale = scale end
+        elseif key == "GetScale" or key == "GetEffectiveScale" then
+            return function(self) return rawget(self, "_scale") or 1 end
+        elseif key == "GetLeft" then
+            return function() return 400 end
+        elseif key == "GetTop" then
+            return function() return 720 end
+        elseif key == "GetCenter" then
+            return function() return 500, 400 end
         end
         return function() end
     end })
@@ -467,8 +479,32 @@ stubAddon:Refresh()
 check("unlocking never moves or resizes the HUD",
     stubAddon._frame._sizeW == lockedW and stubAddon._frame._sizeH == lockedH
     and stubAddon._frame._tilePool[1].points[#stubAddon._frame._tilePool[1].points][5] == lockedTileY)
+
+local hud = stubAddon._frame
+local handle = hud._resizeHandle
+local cursorX, cursorY = 400 + lockedW, 720 - lockedH
+GetCursorPosition = function() return cursorX, cursorY end
+IsMouseButtonDown = function() return true end
+UIParent = widget()
+handle.scripts.OnMouseDown(handle, "LeftButton")
+cursorX, cursorY = cursorX + lockedW / 2, cursorY - lockedH / 2
+handle.scripts.OnUpdate(handle)
+stubAddon:Refresh()
+check("corner mouse movement scales the tiles live through a poll refresh",
+    hud:GetScale() == 1.5 and hud:GetWidth() == lockedW and hud:GetHeight() == lockedH)
+check("corner scale keeps the original screen-space top-left",
+    stubAddon.db.framePoint == "TOPLEFT" and
+    math.abs(stubAddon.db.frameX * hud:GetEffectiveScale() + 100) < 0.01 and
+    stubAddon.db.frameY == 0)
+cursorX, cursorY = cursorX - lockedW * 0.75, cursorY + lockedH * 0.75
+handle.scripts.OnMouseUp(handle, "LeftButton")
+check("release applies the final cursor position and stops drag updates",
+    stubAddon.db.scale == 75 and hud:GetScale() == 0.75 and not handle.scripts.OnUpdate)
 stubAddon.db.lockFrame = true
 stubAddon:Refresh()
+handle.scripts.OnMouseDown(handle, "LeftButton")
+check("relocking preserves the last scale and disables drag input",
+    hud:GetScale() == 0.75 and not handle.scripts.OnUpdate)
 
 local sampleBanner = widget()
 sampleBanner._sizeW = 360

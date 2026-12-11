@@ -1022,7 +1022,6 @@ function addon:BuildFrame()
     local height = type(self.db) == "table" and tonumber(self.db.frameHeight) or 34
     frame:SetSize(width or 260, height or 34)
     frame:SetMovable(true)
-    frame:SetResizable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetClampedToScreen(true)
@@ -1031,18 +1030,11 @@ function addon:BuildFrame()
         edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1,
     })
-    local UI = _G.RGXFramework and type(_G.RGXFramework.GetUI) == "function" and _G.RGXFramework:GetUI() or nil
-    if UI and UI.SetResizeBounds then
-        UI:SetResizeBounds(frame, 80, 34, 700, 500)
-    elseif frame.SetMinResize then
-        frame:SetMinResize(80, 34)
-    end
-
     -- Editing chrome is outside the tile area on purpose: unlocking must not
     -- change the frame's size, position, or the tiles' final layout.
     frame._dragText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     frame._dragText:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -3)
-    frame._dragText:SetText("Unlocked — drag tiles to move, corner to resize")
+    frame._dragText:SetText("Unlocked — drag tiles to move, corner to scale")
     frame._dragText:SetTextColor(0.35, 0.75, 0.55)
 
     frame._startDrag = function()
@@ -1056,28 +1048,61 @@ function addon:BuildFrame()
     local handle = CreateFrame("Button", nil, frame)
     handle:SetSize(20, 20)
     handle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+    handle:SetFrameLevel(frame:GetFrameLevel() + 2)
     handle._texture = handle:CreateTexture(nil, "ARTWORK")
     handle._texture:SetAllPoints()
     handle._texture:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    handle:RegisterForDrag("LeftButton")
-    handle:SetScript("OnDragStart", function()
-        if self.db and self.db.lockFrame then return end
-        frame._resizeStartWidth = math.max(1, frame:GetWidth())
-        frame._resizeStartScale = (tonumber(self.db.scale) or 100) / 100
-        frame._resizing = true
-        frame:StartSizing("BOTTOMRIGHT")
+    local drag
+    local function updateScale()
+        local x, y = GetCursorPosition()
+        -- Project onto the original diagonal. Horizontal rows respond mainly
+        -- to sideways drags and vertical stacks mainly to up/down drags.
+        local distance = ((x - drag.x) * drag.width + (drag.y - y) * drag.height) / drag.diagonal
+        local scale = Terrain.ScaleFromResize(drag.scale, drag.diagonal, drag.diagonal + distance)
+        local percent = math.floor(scale * 100 + 0.5)
+        if percent == self.db.scale then return end
+
+        frame:SetScale(percent / 100)
+        local effectiveScale = frame:GetEffectiveScale()
+        local offsetX, offsetY = drag.left / effectiveScale, drag.top / effectiveScale
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "TOP", offsetX, offsetY)
+        self.db.scale = percent
+        self.db.framePoint, self.db.frameX, self.db.frameY = "TOPLEFT", offsetX, offsetY
+    end
+    local function finishScale()
+        drag = nil
+        handle:SetScript("OnUpdate", nil)
+    end
+    handle:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or self.db.lockFrame ~= false then return end
+        local x, y = GetCursorPosition()
+        local effectiveScale = frame:GetEffectiveScale()
+        local parentScale = UIParent:GetEffectiveScale()
+        local parentX = UIParent:GetCenter()
+        local width = frame:GetWidth() * effectiveScale
+        local height = frame:GetHeight() * effectiveScale
+        drag = {
+            x = x, y = y, width = width, height = height,
+            diagonal = math.sqrt(width * width + height * height),
+            scale = frame:GetScale(),
+            left = frame:GetLeft() * effectiveScale - parentX * parentScale,
+            top = frame:GetTop() * effectiveScale - UIParent:GetTop() * parentScale,
+        }
+        handle:SetScript("OnUpdate", function()
+            if IsMouseButtonDown("LeftButton") then
+                updateScale()
+            else
+                finishScale()
+            end
+        end)
     end)
-    handle:SetScript("OnDragStop", function()
-        frame._resizing = nil
-        frame:StopMovingOrSizing()
-        if type(self.db) == "table" and frame._resizeStartWidth then
-            local scale = Terrain.ScaleFromResize(
-                frame._resizeStartScale, frame._resizeStartWidth, frame:GetWidth())
-            self.db.scale = math.floor(scale * 100 + 0.5)
-        end
-        frame._resizeStartWidth, frame._resizeStartScale = nil, nil
-        self:Refresh()
+    handle:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" or not drag then return end
+        updateScale()
+        finishScale()
     end)
+    handle:SetScript("OnHide", finishScale)
     frame._resizeHandle = handle
 
     self._frame = frame
@@ -1151,18 +1176,15 @@ function addon:Refresh()
         self:DebugLog("render", "rendered " .. tostring(#list) .. " tile(s) at " ..
             tostring(opts.iconSize) .. "px icon / " .. tostring(opts.textSize) .. "px text")
     end
-    if not frame._resizing then
-        -- The window always hugs its tiles. The corner handle changes overall
-        -- scale, so there is never a blank strip inside the background.
-        frame:SetSize(Terrain.FitWidth(requiredWidth, 40),
-            math.max(34, requiredHeight))
-        local sizeKey = tostring(math.floor(frame:GetWidth() + 0.5)) .. "x" ..
-            tostring(math.floor(frame:GetHeight() + 0.5))
-        if self._debugSizeKey ~= sizeKey then
-            self._debugSizeKey = sizeKey
-            self:DebugLog("layout", "frame=" .. sizeKey ..
-                " scale=" .. tostring(self.db.scale or 100))
-        end
+    -- The window always hugs its tiles, including during a corner drag.
+    frame:SetSize(Terrain.FitWidth(requiredWidth, 40),
+        math.max(34, requiredHeight))
+    local sizeKey = tostring(math.floor(frame:GetWidth() + 0.5)) .. "x" ..
+        tostring(math.floor(frame:GetHeight() + 0.5))
+    if self._debugSizeKey ~= sizeKey then
+        self._debugSizeKey = sizeKey
+        self:DebugLog("layout", "frame=" .. sizeKey ..
+            " scale=" .. tostring(self.db.scale or 100))
     end
     self._lastReport, self._lastList, self._lastSource = gathered, list, source
 end
@@ -1215,8 +1237,25 @@ function addon:ChangelogText()
 end
 
 function addon:ShowChangelog()
-    _G.RGXFramework:ShowExportDialog(
-        "Terrain Indicator changelog", self:ChangelogText())
+    local UI = assert(_G.RGXFramework:GetUI())
+    local dialog = self._changelogDialog
+    if not dialog then
+        dialog = UI:CreateConfigDialog(UIParent, {
+            name = "RGXTerrainIndicatorChangelog",
+            title = "Terrain Indicator changelog",
+            width = 540, height = 220,
+        })
+        dialog:SetPoint("CENTER")
+        dialog.titleText:SetTextColor(self.panel._versionText:GetTextColor())
+        local body = UI:CreateLabel(dialog, {
+            text = "", size = "small", width = 500,
+        })
+        body:SetPoint("TOPLEFT", dialog, "TOPLEFT", 20, -44)
+        dialog.body = body
+        self._changelogDialog = dialog
+    end
+    dialog.body:SetText(self:ChangelogText())
+    dialog:Show()
 end
 
 function addon:ResetDisplayDefaults()
@@ -1355,7 +1394,7 @@ function addon:BuildGeneralTab(frame)
         end,
     })
     frameCard.flow:Add(reset, { fill = true })
-    B.addNote(frameCard, "Unlocking only adds the outline and handles; tiles do not move or resize, so this is the final position. Dragging the corner scales the whole HUD, so no blank space is created. Lock again to save.")
+    B.addNote(frameCard, "Unlocking shows the editing controls without moving the HUD. Drag the corner to scale the whole HUD. Changes save automatically; lock again to hide the controls.")
 
     B.finish(190)
 end
@@ -1382,7 +1421,10 @@ function addon:BuildDisplayTab(frame)
         { text = "Detection order", value = "detection" },
         { text = "Name (A-Z)", value = "name" },
     })
-    B.addSlider(arrangement, "scale", "Overall scale", 50, 200, 100)
+    local scaleSlider = B.addSlider(arrangement, "scale", "Overall scale", 50, 200, 100)
+    scaleSlider:HookScript("OnShow", function()
+        scaleSlider:SetValue(self.db.scale or 100)
+    end)
 
     local tiles = B.addCard(2, "Tile style")
     B.addToggle(tiles, "showBackground", "Tile background", true)
@@ -1419,10 +1461,10 @@ end
 function addon:BuildDebugTab(frame)
     self:EnsureDebugDefaults()
     local D = assert(_G.RGXFramework:GetDesign())
+    local UI = assert(_G.RGXFramework:GetUI())
     local pr, pg, pb = D:Unpack("primary")
     local br, bg, bb = D:Unpack("background")
     local bxr, bxg, bxb = D:Unpack("border")
-    local tr, tg, tb = D:Unpack("text")
     local sr, sg, sb = D:Unpack("subtext")
     local okr, okg, okb = D:Unpack("success")
     local err, eg, eb = D:Unpack("error")
@@ -1453,7 +1495,7 @@ function addon:BuildDebugTab(frame)
     local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     title:SetText("Debug Options")
-    title:SetTextColor(tr, tg, tb)
+    title:SetTextColor(pr, pg, pb)
 
     local status = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     status:SetPoint("RIGHT", titleBar, "RIGHT", -60, 0)
@@ -1526,32 +1568,27 @@ function addon:BuildDebugTab(frame)
     local scopeTitle = scopeHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     scopeTitle:SetPoint("LEFT", scopeIcon, "RIGHT", 6, 0)
     scopeTitle:SetText("Debug Scopes")
-    scopeTitle:SetTextColor(tr, tg, tb)
+    scopeTitle:SetTextColor(pr, pg, pb)
 
     for index, scope in ipairs(Terrain.DEBUG_SCOPES) do
         local column = (index - 1) % 2
         local row = math.floor((index - 1) / 2)
-        local x = 20 + column * 330
-        local y = -36 - row * 44
+        local x = -238 + column * 250
+        local y = -36 - row * 40
 
-        local check = CreateFrame("CheckButton", nil,
-            scopes, "InterfaceOptionsCheckButtonTemplate")
-        check:SetPoint("TOPLEFT", scopes, "TOPLEFT", x, y)
-        check:SetChecked(self.db.debugScopes[scope.key] ~= false)
-        check:SetScript("OnClick", function(button)
+        local checkbox = UI:CreateCheckbox(scopes, scope.label)
+        checkbox:SetPoint("TOPLEFT", scopes, "TOP", x, y)
+        checkbox:SetWidth(226)
+        checkbox.checkbox:SetChecked(self.db.debugScopes[scope.key] ~= false)
+        checkbox.checkbox:SetScript("OnClick", function(button)
             self.db.debugScopes[scope.key] = button:GetChecked() and true or false
             self:DebugLog("options", "debug scope " .. scope.key .. "=" ..
                 tostring(self.db.debugScopes[scope.key]))
         end)
 
-        local label = scopes:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        label:SetPoint("LEFT", check, "RIGHT", 5, 0)
-        label:SetText(scope.label)
-        label:SetTextColor(tr, tg, tb)
-
         local scopeDescription = scopes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        scopeDescription:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 26, 0)
-        scopeDescription:SetWidth(260)
+        scopeDescription:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", 26, -1)
+        scopeDescription:SetWidth(200)
         scopeDescription:SetJustifyH("LEFT")
         scopeDescription:SetTextColor(sr, sg, sb)
         scopeDescription:SetText(scope.description)
