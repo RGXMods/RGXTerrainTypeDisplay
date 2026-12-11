@@ -36,6 +36,11 @@ local _, addonNS = ...
 addonNS = addonNS or {}
 local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 
+-- BLU chat format: icon prefix, then a coloured bracketed product tag.
+local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
+local CHAT_PREFIX = CHAT_ICON
+    .. " - |cffffffff[|r|cffed6b85RGX|r |cffffffff| Terrain Indicator|r|cffffffff]|r"
+
 local RGX = _G.RGXFramework
 if type(RGX) ~= "table" or type(RGX.RequireContract) ~= "function" then
     error("RGXTerrainTypeDisplay requires RGX-Framework 2.17.7 or newer with the RGX contract compatibility handshake. Update RGX-Framework.", 0)
@@ -475,6 +480,19 @@ end
 
 -- Debug is modular: the master switch gates all output, and each scope can be
 -- selected independently. Scope keys are stable debug categories, not UI text.
+Terrain.CHANGELOG = {
+    {
+        version = "1.0.0",
+        notes = {
+            "Compact Forever HUD with Blizzard zone icons and live biome detection.",
+            "General, Display, Profiles and Debug pages in one Settings category.",
+            "Unlocking and locking never changes HUD position or size.",
+            "The corner handle scales the whole HUD without creating blank space.",
+            "Welcome message and a clickable version changelog.",
+        },
+    },
+}
+
 Terrain.DEBUG_SCOPES = {
     { key = "core",        label = "Core",             description = "Addon lifecycle, settings and errors." },
     { key = "detection",   label = "Detection",        description = "Zone, instance, map and area resolution." },
@@ -607,6 +625,7 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         showBorders   = true,
         frameWidth     = 260,
         frameHeight    = 34,
+        showWelcomeMessage = true,
         debugMode     = false,
     },
 
@@ -635,6 +654,7 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
 
         self:Refresh()
         self:DebugLog("core", "initialized " .. tostring(_G.RGXFramework.version or "unknown"))
+        self:ShowWelcome()
     end,
 }
 
@@ -649,6 +669,13 @@ local function safeCall(fn, ...)
     local ok, a, b = pcall(fn, ...)
     if not ok then return nil end
     return a, b
+end
+
+local function addonVersion()
+    return safeCall(C_AddOns and C_AddOns.GetAddOnMetadata,
+        "RGXTerrainTypeDisplay", "Version")
+        or safeCall(_G.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version")
+        or "unknown"
 end
 
 local function safeText(value)
@@ -1167,6 +1194,31 @@ function addon:DebugLog(scope, message)
     self:Print("|cff8a8a8a[" .. tostring(scope) .. "]|r " .. tostring(message))
 end
 
+function addon:ShowWelcome()
+    if type(self.db) ~= "table" or self.db.showWelcomeMessage == false then return end
+    if self._welcomeShown then return end
+    self._welcomeShown = true
+    print(CHAT_PREFIX .. " Welcome. Use |cffed6b85/ttd|r to open the options panel or |cffed6b85/ttd help|r for more commands.")
+    print(CHAT_PREFIX .. " |cffffff00Version:|r |cff8080ff" .. addonVersion() .. "|r")
+end
+
+function addon:ChangelogText()
+    local lines = { "Terrain Indicator v" .. addonVersion(), "" }
+    for _, entry in ipairs(Terrain.CHANGELOG) do
+        lines[#lines + 1] = "v" .. entry.version
+        for _, note in ipairs(entry.notes) do
+            lines[#lines + 1] = "  - " .. note
+        end
+        lines[#lines + 1] = ""
+    end
+    return table.concat(lines, "\n")
+end
+
+function addon:ShowChangelog()
+    _G.RGXFramework:ShowExportDialog(
+        "Terrain Indicator changelog", self:ChangelogText())
+end
+
 function addon:ResetDisplayDefaults()
     local defaults = {
         enabled = true, lockFrame = true, showIcons = true, showText = true,
@@ -1266,7 +1318,18 @@ function addon:BuildGeneralTab(frame)
     local indicator = B.addCard(1, "Indicator")
     B.addToggle(indicator, "enabled", "Enable indicator", true)
     B.addToggle(indicator, "lockFrame", "Lock frame", true)
-    B.addNote(indicator, "The preview above always reflects the terrain you are standing in and the settings on the Display page.")
+    local welcome = B.UI:CreateSwitch(indicator.content, {
+        key = "showWelcomeMessage", label = "Show welcome message",
+        storage = self.db, default = true,
+        onChange = function(value)
+            if value then
+                self._welcomeShown = false
+                self:ShowWelcome()
+            end
+        end,
+    })
+    indicator.flow:Add(welcome, { fill = true })
+    B.addNote(indicator, "The welcome line includes the add-on version and is printed once per login. The preview above always reflects the terrain you are standing in and the settings on the Display page.")
 
     local frameCard = B.addCard(2, "Position")
     local move = UI:CreateButton(frameCard.content, {
@@ -1335,8 +1398,7 @@ function addon:DiagnosticsText()
     self:DebugLog("diagnostics", "generated diagnostics report")
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
-    local version = safeCall(C_AddOns and C_AddOns.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version")
-        or safeCall(_G.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version") or "unknown"
+    local version = addonVersion()
     local build = type(GetBuildInfo) == "function" and select(4, GetBuildInfo()) or "unknown"
     return table.concat({
         "Addon: " .. tostring(version),
@@ -1356,10 +1418,18 @@ end
 
 function addon:BuildDebugTab(frame)
     self:EnsureDebugDefaults()
+    local D = assert(_G.RGXFramework:GetDesign())
+    local pr, pg, pb = D:Unpack("primary")
+    local br, bg, bb = D:Unpack("background")
+    local bxr, bxg, bxb = D:Unpack("border")
+    local tr, tg, tb = D:Unpack("text")
+    local sr, sg, sb = D:Unpack("subtext")
+    local okr, okg, okb = D:Unpack("success")
+    local err, eg, eb = D:Unpack("error")
 
-    -- Mirrors BLU's Debug panel: a dark title band with icon, cyan title,
-    -- ON/OFF status and master switch, then a two-column checkbox scope grid
-    -- with a short description under every modular toggle.
+    -- Mirrors BLU's Debug panel: a dark title band with icon, theme-coloured
+    -- title, ON/OFF status and master switch, then a two-column checkbox scope
+    -- grid with a short description under every modular toggle.
     local content = CreateFrame("Frame", nil, frame)
     content:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -10)
     content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 10)
@@ -1372,8 +1442,8 @@ function addon:BuildDebugTab(frame)
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
     })
-    titleBar:SetBackdropColor(0.08, 0.05, 0.06, 0.95)
-    titleBar:SetBackdropBorderColor(0.545, 0.082, 0.220, 1)
+    titleBar:SetBackdropColor(br, bg, bb, 0.95)
+    titleBar:SetBackdropBorderColor(bxr, bxg, bxb, 1)
 
     local icon = titleBar:CreateTexture(nil, "ARTWORK")
     icon:SetSize(24, 24)
@@ -1382,10 +1452,16 @@ function addon:BuildDebugTab(frame)
 
     local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-    title:SetText("|cffed6b85Debug Options|r")
+    title:SetText("Debug Options")
+    title:SetTextColor(tr, tg, tb)
 
     local status = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     status:SetPoint("RIGHT", titleBar, "RIGHT", -60, 0)
+
+    local description = titleBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    description:SetPoint("RIGHT", status, "LEFT", -12, 0)
+    description:SetText("Choose diagnostic messages printed to chat")
+    description:SetTextColor(sr, sg, sb)
 
     local switchFrame = CreateFrame("Frame", nil, titleBar)
     switchFrame:SetSize(44, 20)
@@ -1405,12 +1481,14 @@ function addon:BuildDebugTab(frame)
         toggle:ClearAllPoints()
         if enabled then
             toggle:SetPoint("RIGHT", switchFrame, "RIGHT", -1, 0)
-            switchBg:SetVertexColor(0.929, 0.420, 0.522)
-            status:SetText("|cff00ff00ON|r")
+            switchBg:SetVertexColor(pr, pg, pb)
+            status:SetText("ON")
+            status:SetTextColor(okr, okg, okb)
         else
             toggle:SetPoint("LEFT", switchFrame, "LEFT", 1, 0)
             switchBg:SetVertexColor(0.3, 0.3, 0.3, 1)
-            status:SetText("|cffff0000OFF|r")
+            status:SetText("OFF")
+            status:SetTextColor(err, eg, eb)
         end
     end
     toggle:SetScript("OnClick", function()
@@ -1423,19 +1501,38 @@ function addon:BuildDebugTab(frame)
     local scopes = CreateFrame("Frame", nil, content, "BackdropTemplate")
     scopes:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 0, -10)
     scopes:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT", 0, -10)
-    scopes:SetHeight(300)
+    scopes:SetHeight(224)
     scopes:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
     })
-    scopes:SetBackdropColor(0.03, 0.03, 0.03, 0.6)
-    scopes:SetBackdropBorderColor(0.28, 0.10, 0.15, 1)
+    scopes:SetBackdropColor(br, bg, bb, 0.6)
+    scopes:SetBackdropBorderColor(bxr, bxg, bxb, 1)
+
+    local scopeHeader = CreateFrame("Frame", nil, scopes, "BackdropTemplate")
+    scopeHeader:SetPoint("TOPLEFT", scopes, "TOPLEFT", 1, -1)
+    scopeHeader:SetPoint("TOPRIGHT", scopes, "TOPRIGHT", -1, -1)
+    scopeHeader:SetHeight(26)
+    scopeHeader:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
+    })
+    scopeHeader:SetBackdropColor(0.10, 0.10, 0.13, 0.95)
+    scopeHeader:SetBackdropBorderColor(bxr, bxg, bxb, 1)
+    local scopeIcon = scopeHeader:CreateTexture(nil, "ARTWORK")
+    scopeIcon:SetSize(16, 16)
+    scopeIcon:SetPoint("LEFT", 8, 0)
+    scopeIcon:SetTexture("Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
+    local scopeTitle = scopeHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    scopeTitle:SetPoint("LEFT", scopeIcon, "RIGHT", 6, 0)
+    scopeTitle:SetText("Debug Scopes")
+    scopeTitle:SetTextColor(tr, tg, tb)
 
     for index, scope in ipairs(Terrain.DEBUG_SCOPES) do
         local column = (index - 1) % 2
         local row = math.floor((index - 1) / 2)
         local x = 20 + column * 330
-        local y = -14 - row * 68
+        local y = -36 - row * 44
 
         local check = CreateFrame("CheckButton", nil,
             scopes, "InterfaceOptionsCheckButtonTemplate")
@@ -1450,16 +1547,17 @@ function addon:BuildDebugTab(frame)
         local label = scopes:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         label:SetPoint("LEFT", check, "RIGHT", 5, 0)
         label:SetText(scope.label)
+        label:SetTextColor(tr, tg, tb)
 
-        local description = scopes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        description:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 26, 0)
-        description:SetWidth(260)
-        description:SetJustifyH("LEFT")
-        description:SetTextColor(0.72, 0.72, 0.72)
-        description:SetText(scope.description)
+        local scopeDescription = scopes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        scopeDescription:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 26, 0)
+        scopeDescription:SetWidth(260)
+        scopeDescription:SetJustifyH("LEFT")
+        scopeDescription:SetTextColor(sr, sg, sb)
+        scopeDescription:SetText(scope.description)
     end
 
-    frame:SetContentHeight(390)
+    frame:SetContentHeight(320)
 end
 
 function addon:BuildOptionsPanel()
@@ -1520,13 +1618,27 @@ function addon:BuildOptionsPanel()
     if tabArea then tabArea:SetHeight(oneRowHeight) end
 
     if self.panel._versionText then
-        -- Reserve the header action slot before attaching the button: the
-        -- framework anchors the button 6px past the version text, so moving the
-        -- text in by action width + padding keeps the icon inside the header.
+        -- TODO(RGX-Framework #157): the shared header will own the action slot
+        -- and icon. Until that lands, reserve the version text and swap the
+        -- gear texture here; remove both when #157 ships.
         local version = self.panel._versionText
         local header = version:GetParent()
         version:ClearAllPoints()
         version:SetPoint("RIGHT", header, "TOPRIGHT", -38, -16)
+        local versionButton = CreateFrame("Button", nil, header)
+        versionButton:SetAllPoints(version)
+        versionButton:SetFrameLevel((header:GetFrameLevel() or 1) + 5)
+        versionButton:SetScript("OnClick", function() self:ShowChangelog() end)
+        versionButton:SetScript("OnEnter", function(button)
+            if type(GameTooltip) ~= "table" then return end
+            GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
+            GameTooltip:SetText("Terrain Indicator changelog", 1, 1, 1, 1, true)
+            GameTooltip:AddLine("Click to view release notes.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        versionButton:SetScript("OnLeave", function()
+            if type(GameTooltip) == "table" then GameTooltip:Hide() end
+        end)
         self._debugWrench = UI:CreateConfigButton(version, {
             width = 14, height = 14, x = 6, y = 0,
             tooltip = "Open debug options",

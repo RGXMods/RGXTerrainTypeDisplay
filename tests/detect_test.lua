@@ -221,6 +221,9 @@ check("biome icons use Blizzard's in-game zone artwork",
     and Terrain.IconPath("underground") == "Interface\\Icons\\Achievement_Dungeon_BlackrockCaverns")
 check("unknown icon has a safe fallback",
     Terrain.IconPath(nil) == "Interface\\Icons\\INV_Misc_QuestionMark")
+check("changelog ships notes for the current version",
+    Terrain.CHANGELOG[1] and Terrain.CHANGELOG[1].version == "1.0.0"
+    and #Terrain.CHANGELOG[1].notes > 0)
 
 -- --- Terrain-list order and icon size -----------------------------------------
 local ordered = Terrain.OrderBiomes({ "volcanic", "city" }, "detection")

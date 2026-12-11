@@ -39,7 +39,9 @@ All styles use the same renderer and can be changed live:
 
 `/ttd` opens the shared RGX settings panel.
 
-- **General:** Enable indicator, Lock frame, Move / Resize and Reset Defaults.
+- **General:** Enable indicator, Lock frame, Show welcome message, Move / Resize and Reset Defaults.
+- **Welcome line:** icon-prefixed chat welcome and version, with a per-profile toggle.
+- **Version changelog:** click the version text in the panel header to open the release notes.
 - **Display — Icons:** Show biome icons and Icon size.
 - **Display — Labels:** Show biome names, Text size and Biome-colored text.
 - **Display — Arrangement:** Horizontal or Vertical orientation, detection/name tile order and overall scale.
