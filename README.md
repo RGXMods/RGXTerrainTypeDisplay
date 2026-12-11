@@ -98,7 +98,7 @@ The repository and folder retain the `RGXTerrainTypeDisplay` development identit
 - [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide), patch 1.60.1.
 - conquestcapped's WoW Forever Area Bonuses guide.
 - wago.tools DB2 `AreaGroupMember` and `AreaTable` exports for build **1.60.1.71309**, independently transformed by `tools/generate_area_data.py` into 122 area mappings.
-- Terrain icons are Blizzard's own in-game zone achievement textures (`Interface\Icons\Achievement_Zone_*`). The addon ships no custom icon artwork and no competitor code or generated files.
+- Terrain icons are Blizzard's own in-game zone textures (`Interface\Icons\Achievement_Zone_*`). The addon ships one original UI-only material wrench glyph (`media/material-wrench.tga`) for the Debug action; it ships no custom terrain artwork, competitor code or generated terrain files.
 
 Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinkets. Their useful techniques — most-specific place priority, multi-biome lists, instance/map-parent identities, localized area IDs and user overrides — are implemented here in an original compact HUD. Equipment auto-swap, minimap-edge badges and trinket-menu integration are deliberately out of scope.
 
