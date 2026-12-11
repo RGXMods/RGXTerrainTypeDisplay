@@ -39,7 +39,7 @@ local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 -- BLU chat format: icon prefix, then a coloured bracketed product tag.
 local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
 local RGX_LABEL = "|cff8b1538RGX|r"
-local TITLE_SUFFIX = " |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r |cffed6b85I|r|cffffffffndicator|r"
+local TITLE_SUFFIX = " |cffffffff|| Terrain Indicator|r"
 local DISPLAY_TITLE = RGX_LABEL .. TITLE_SUFFIX
 local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r" .. TITLE_SUFFIX
 local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
@@ -858,11 +858,6 @@ function addon:GatherSignals()
         placeSource = placeSource,
         subzone = location.subzone and Terrain.SUBZONES[location.subzone] or nil,
         zone = location.zone and Terrain.ZONES[location.zone] or nil,
-        keyword = Terrain.ClassifyName(location.subzone)
-            or Terrain.ClassifyName(location.minimap)
-            or Terrain.ClassifyName(location.instanceName)
-            or Terrain.ClassifyName(location.mapName)
-            or Terrain.ClassifyName(location.zone),
     }
 
     local swimming, flying = currentStates()
@@ -1290,13 +1285,12 @@ function addon:ShowChangelog()
     local UI = assert(_G.RGXFramework:GetUI())
     local dialog = self._changelogDialog
     if not dialog then
-        dialog = UI:CreateConfigDialog(UIParent, {
+        dialog = UI:CreateConfigDialog(self.panel, {
             name = "RGXTerrainIndicatorChangelog",
             title = "Terrain Indicator changelog",
             width = 540, height = 220,
         })
-        dialog:SetPoint("CENTER")
-        dialog.titleText:SetTextColor(self.panel._versionText:GetTextColor())
+        dialog:SetPoint("CENTER", UIParent, "CENTER")
         local body = UI:CreateLabel(dialog, {
             text = "", size = "small", width = 500,
         })
@@ -1407,8 +1401,10 @@ function addon:BuildGeneralTab(frame)
 
     local indicator = B.addCard(1, "Indicator")
     B.addToggle(indicator, "enabled", "Enable indicator", true)
-    B.addToggle(indicator, "lockFrame", "Lock frame", true)
-    local welcome = B.UI:CreateSwitch(indicator.content, {
+    B.addNote(indicator, "The HUD hides when no biome is known. Use Display to change its appearance.")
+
+    local chat = B.addCard(1, "Chat")
+    local welcome = UI:CreateSwitch(chat.content, {
         key = "showWelcomeMessage", label = "Show welcome message",
         storage = self.db, default = true,
         onChange = function(value)
@@ -1418,10 +1414,11 @@ function addon:BuildGeneralTab(frame)
             end
         end,
     })
-    indicator.flow:Add(welcome, { fill = true })
-    B.addNote(indicator, "The welcome line includes the add-on version and is printed once per login. The preview above always reflects the terrain you are standing in and the settings on the Display page.")
+    chat.flow:Add(welcome, { fill = true })
+    B.addNote(chat, "Shows the addon version and help command once per login.")
 
     local frameCard = B.addCard(2, "Position")
+    B.addToggle(frameCard, "lockFrame", "Lock frame", true)
     local move = UI:CreateButton(frameCard.content, {
         text = "Move / Resize", width = 130, height = 22,
         onClick = function()
@@ -1434,9 +1431,10 @@ function addon:BuildGeneralTab(frame)
     })
     frameCard.flow:Add(move, { fill = true })
     local reset = UI:CreateButton(frameCard.content, {
-        text = "Reset Defaults", width = 130, height = 22,
+        text = "Restore HUD defaults", width = 130, height = 22,
         onClick = function()
             UI:Confirm({
+                parent = frame,
                 title = "Reset Terrain Indicator",
                 message = "Restore the HUD position, size, layout and appearance to their defaults?",
                 confirm = "Reset", cancel = "Cancel",
@@ -1445,9 +1443,9 @@ function addon:BuildGeneralTab(frame)
         end,
     })
     frameCard.flow:Add(reset, { fill = true })
-    B.addNote(frameCard, "Unlocking shows the editing controls without moving the HUD. Drag the corner to scale the whole HUD. Changes save automatically; lock again to hide the controls.")
+    B.addNote(frameCard, "Ctrl+left-drag moves the HUD while locked. Unlock to scale from the corner. Alt+left-click opens Options.")
 
-    B.finish(190)
+    B.finish(230)
 end
 
 function addon:BuildDisplayTab(frame)
@@ -1668,6 +1666,13 @@ function addon:BuildOptionsPanel()
         -- owns both, and the panel fills the category canvas.
         openInSettings = true,
         registerInSettings = true,
+        onVersionClick = function() self:ShowChangelog() end,
+        headerAction = {
+            icon = DEBUG_ICON,
+            desaturate = false,
+            tooltip = "Open debug options",
+            onClick = function() self.panel:SelectTab(self._debugTabIndex) end,
+        },
         theme = {
             primary = { 0.929, 0.420, 0.522 },
             accent = { 0.545, 0.082, 0.220 },
@@ -1710,10 +1715,9 @@ function addon:BuildOptionsPanel()
     self.panel.tabs[self._debugTabIndex]:Hide()
     if tabArea then tabArea:SetHeight(oneRowHeight) end
 
-    if self.panel._versionText then
-        -- TODO(RGX-Framework #157): the shared header will own the action slot
-        -- and icon. Until that lands, reserve the version text and swap the
-        -- gear texture here; remove both when #157 ships.
+    if self.panel._versionText and not self.panel.headerActionButton then
+        -- Keep the header actions working on Framework versions that predate
+        -- the shared header slot.
         local version = self.panel._versionText
         local header = version:GetParent()
         version:ClearAllPoints()
