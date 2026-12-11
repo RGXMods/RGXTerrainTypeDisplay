@@ -20,7 +20,7 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 - **Top-center default position**, saved across reloads.
 - **Locked by default.** Unlock to drag and use the bottom-right resize handle; locking hides all editing chrome.
 - **Horizontal layout** wraps tiles within available width; **Vertical** uses one tile per row.
-- **50–200% scale** affects icons, text and spacing together.
+- **50–200% scale** affects icons, text and spacing together. The unlocked corner handle scales the whole HUD, so it never leaves blank width.
 - **Background opacity** affects backgrounds only — icons and text stay fully opaque.
 - **Unknown terrain hides the HUD** instead of claiming a biome.
 - **Tile tooltips** show the full biome name and its equipment-bonus eligibility.

@@ -556,13 +556,14 @@ function Terrain.FitWidth(requiredWidth, minWidth)
     return math.max(needed, floor)
 end
 
--- Default mode hugs the tiles. Once the player drags the resize handle, the
--- width they chose is the frame width and only limits where tiles wrap.
-function Terrain.ResolveFrameWidth(dbWidth, requiredWidth, manual)
-    if manual then
-        return math.max(80, tonumber(dbWidth) or 80)
-    end
-    return Terrain.FitWidth(requiredWidth, 40)
+-- The corner handle scales the window, not its empty width: the frame keeps
+-- hugging the tiles and the scale derived from the drag keeps them filling it.
+function Terrain.ScaleFromResize(startScale, startWidth, currentWidth)
+    local scale = math.max(0.1, tonumber(startScale) or 1)
+    local initial = math.max(1, tonumber(startWidth) or 1)
+    local current = math.max(1, tonumber(currentWidth) or initial)
+    local wanted = scale * (current / initial)
+    return math.max(0.5, math.min(2.0, wanted))
 end
 
 -- A preview at a large scale can be wider than the panel banner. Cap the
@@ -606,7 +607,6 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         showBorders   = true,
         frameWidth     = 260,
         frameHeight    = 34,
-        frameWidthManual = false,
         debugMode     = false,
     },
 
@@ -621,6 +621,8 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         if type(self.db) == "table" then
             local saved = self.db.customZones
             if type(saved) == "table" then self._customZones = saved end
+            -- Manual width is retired: the window always hugs scaled tiles.
+            self.db.frameWidthManual = nil
         end
 
         self:BuildFrame()
@@ -1033,16 +1035,20 @@ function addon:BuildFrame()
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function()
         if self.db and self.db.lockFrame then return end
+        frame._resizeStartWidth = math.max(1, frame:GetWidth())
+        frame._resizeStartScale = (tonumber(self.db.scale) or 100) / 100
         frame._resizing = true
         frame:StartSizing("BOTTOMRIGHT")
     end)
     handle:SetScript("OnDragStop", function()
         frame._resizing = nil
         frame:StopMovingOrSizing()
-        if type(self.db) == "table" then
-            self.db.frameWidth = math.max(80, math.floor(frame:GetWidth() + 0.5))
-            self.db.frameWidthManual = true
+        if type(self.db) == "table" and frame._resizeStartWidth then
+            local scale = Terrain.ScaleFromResize(
+                frame._resizeStartScale, frame._resizeStartWidth, frame:GetWidth())
+            self.db.scale = math.floor(scale * 100 + 0.5)
         end
+        frame._resizeStartWidth, frame._resizeStartScale = nil, nil
         self:Refresh()
     end)
     frame._resizeHandle = handle
@@ -1119,19 +1125,16 @@ function addon:Refresh()
             tostring(opts.iconSize) .. "px icon / " .. tostring(opts.textSize) .. "px text")
     end
     if not frame._resizing then
-        -- Default mode hugs the tiles. A width chosen with the resize handle is
-        -- kept exactly, so dragging the corner produces a stable size instead
-        -- of snapping back. Lock state never changes either dimension.
-        frame:SetSize(
-            Terrain.ResolveFrameWidth(self.db.frameWidth, requiredWidth,
-                self.db.frameWidthManual == true),
+        -- The window always hugs its tiles. The corner handle changes overall
+        -- scale, so there is never a blank strip inside the background.
+        frame:SetSize(Terrain.FitWidth(requiredWidth, 40),
             math.max(34, requiredHeight))
         local sizeKey = tostring(math.floor(frame:GetWidth() + 0.5)) .. "x" ..
             tostring(math.floor(frame:GetHeight() + 0.5))
         if self._debugSizeKey ~= sizeKey then
             self._debugSizeKey = sizeKey
             self:DebugLog("layout", "frame=" .. sizeKey ..
-                " manualWidth=" .. tostring(self.db.frameWidthManual == true))
+                " scale=" .. tostring(self.db.scale or 100))
         end
     end
     self._lastReport, self._lastList, self._lastSource = gathered, list, source
@@ -1171,7 +1174,7 @@ function addon:ResetDisplayDefaults()
         sortOrder = "detection",
         layout = "Horizontal", scale = 100, opacity = 90,
         biomeColors = true, showBackground = true, showBorders = true,
-        frameWidth = 260, frameHeight = 34, frameWidthManual = false,
+        frameWidth = 260, frameHeight = 34,
         framePoint = nil, frameX = nil, frameY = nil,
     }
     for key, value in pairs(defaults) do self.db[key] = value end
@@ -1289,7 +1292,7 @@ function addon:BuildGeneralTab(frame)
         end,
     })
     frameCard.flow:Add(reset, { fill = true })
-    B.addNote(frameCard, "Unlocking only adds the outline and handles; tiles do not move or resize, so this is the final position. Dragging the corner keeps the width you choose. Lock again to save.")
+    B.addNote(frameCard, "Unlocking only adds the outline and handles; tiles do not move or resize, so this is the final position. Dragging the corner scales the whole HUD, so no blank space is created. Lock again to save.")
 
     B.finish(190)
 end
@@ -1351,80 +1354,112 @@ function addon:DiagnosticsText()
     }, "\n")
 end
 
-function addon:SetDebugActive(active)
-    local texture = self._debugWrench and self._debugWrench.gear
-    if not texture then return end
-    if active then
-        texture:SetDesaturated(false)
-        texture:SetVertexColor(0.929, 0.420, 0.522)
-    else
-        texture:SetDesaturated(true)
-        texture:SetVertexColor(1, 1, 1)
-    end
-end
-
 function addon:BuildDebugTab(frame)
     self:EnsureDebugDefaults()
-    local UI = assert(_G.RGXFramework:GetUI())
-    local canvas = frame._rgxCanvas or frame
 
-    -- BLU-style title band: one page heading, the master switch, and the
-    -- diagnostic actions. Scopes sit in their own two-column section below.
-    local headerCard = UI:CreateCard(canvas, { title = "Debug Options" })
-    headerCard.flow:Add(UI:CreateSwitch(headerCard.content, {
-        key = "debugMode", label = "Debug mode", storage = self.db, default = false,
-        onChange = function(value)
-            self:DebugLog("options", "debug mode=" .. tostring(value == true))
-        end,
-    }), { fill = true })
-    headerCard.flow:Add(UI:CreateLabel(headerCard.content, {
-        text = "Only the selected scopes write diagnostic lines to chat. This output never changes HUD behaviour.",
-        size = "small", color = "muted", wrap = true,
-    }), { fill = true })
-    headerCard.flow:Add(UI:CreateButton(headerCard.content, {
-        text = "Copy diagnostics", width = 220, height = 22,
-        onClick = function()
-            _G.RGXFramework:ShowExportDialog(
-                "Terrain Indicator diagnostics", self:DiagnosticsText())
-        end,
-    }))
-    headerCard.flow:Add(UI:CreateButton(headerCard.content, {
-        text = "Enable all scopes", width = 220, height = 22,
-        onClick = function()
-            for _, scope in ipairs(Terrain.DEBUG_SCOPES) do
-                self.db.debugScopes[scope.key] = true
-            end
-            self.panel:InvalidateAllTabs()
-            self.panel:Refresh()
-        end,
-    }))
-    headerCard:AutoHeight()
+    -- Mirrors BLU's Debug panel: a dark title band with icon, cyan title,
+    -- ON/OFF status and master switch, then a two-column checkbox scope grid
+    -- with a short description under every modular toggle.
+    local content = CreateFrame("Frame", nil, frame)
+    content:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -10)
+    content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 10)
 
-    local scopesCard = UI:CreateCard(canvas, {
-        title = "Scopes", columns = 2, gap = 6, columnGap = 18,
+    local titleBar = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    titleBar:SetPoint("TOPLEFT", 0, 0)
+    titleBar:SetPoint("TOPRIGHT", 0, 0)
+    titleBar:SetHeight(44)
+    titleBar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
     })
-    scopesCard:ClearAllPoints()
-    scopesCard:SetPoint("TOPLEFT", headerCard, "BOTTOMLEFT", 0, -10)
-    scopesCard:SetPoint("TOPRIGHT", headerCard, "BOTTOMRIGHT", 0, -10)
-    for index, scope in ipairs(Terrain.DEBUG_SCOPES) do
-        local column = (index % 2 == 1) and 1 or 2
-        local host = scopesCard.columns[column]
-        local flow = scopesCard.flows[column]
-        flow:Add(UI:CreateSwitch(host, {
-            key = scope.key, label = scope.label,
-            storage = self.db.debugScopes, default = true,
-            onChange = function()
-                self:DebugLog("options", "debug scope " .. scope.key .. "=" ..
-                    tostring(self.db.debugScopes[scope.key] == true))
-            end,
-        }), { fill = true })
-        flow:Add(UI:CreateLabel(host, {
-            text = scope.description, size = "small", color = "muted", wrap = true,
-        }), { fill = true })
-    end
-    scopesCard:AutoHeight()
+    titleBar:SetBackdropColor(0.08, 0.05, 0.06, 0.95)
+    titleBar:SetBackdropBorderColor(0.545, 0.082, 0.220, 1)
 
-    frame:SetContentHeight(460)
+    local icon = titleBar:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(24, 24)
+    icon:SetPoint("LEFT", 10, 0)
+    icon:SetTexture("Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
+
+    local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetText("|cffed6b85Debug Options|r")
+
+    local status = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    status:SetPoint("RIGHT", titleBar, "RIGHT", -60, 0)
+
+    local switchFrame = CreateFrame("Frame", nil, titleBar)
+    switchFrame:SetSize(44, 20)
+    switchFrame:SetPoint("RIGHT", -10, 0)
+    local switchBg = switchFrame:CreateTexture(nil, "BACKGROUND")
+    switchBg:SetAllPoints()
+    switchBg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    local toggle = CreateFrame("Button", nil, switchFrame)
+    toggle:SetSize(18, 18)
+    local toggleBg = toggle:CreateTexture(nil, "ARTWORK")
+    toggleBg:SetAllPoints()
+    toggleBg:SetTexture("Interface\\Buttons\\WHITE8x8")
+    toggleBg:SetVertexColor(1, 1, 1, 1)
+
+    local function UpdateMaster()
+        local enabled = self.db.debugMode == true
+        toggle:ClearAllPoints()
+        if enabled then
+            toggle:SetPoint("RIGHT", switchFrame, "RIGHT", -1, 0)
+            switchBg:SetVertexColor(0.929, 0.420, 0.522)
+            status:SetText("|cff00ff00ON|r")
+        else
+            toggle:SetPoint("LEFT", switchFrame, "LEFT", 1, 0)
+            switchBg:SetVertexColor(0.3, 0.3, 0.3, 1)
+            status:SetText("|cffff0000OFF|r")
+        end
+    end
+    toggle:SetScript("OnClick", function()
+        self.db.debugMode = not (self.db.debugMode == true)
+        UpdateMaster()
+        self:DebugLog("options", "debug mode=" .. tostring(self.db.debugMode == true))
+    end)
+    UpdateMaster()
+
+    local scopes = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    scopes:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT", 0, -10)
+    scopes:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT", 0, -10)
+    scopes:SetHeight(300)
+    scopes:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1,
+    })
+    scopes:SetBackdropColor(0.03, 0.03, 0.03, 0.6)
+    scopes:SetBackdropBorderColor(0.28, 0.10, 0.15, 1)
+
+    for index, scope in ipairs(Terrain.DEBUG_SCOPES) do
+        local column = (index - 1) % 2
+        local row = math.floor((index - 1) / 2)
+        local x = 20 + column * 330
+        local y = -14 - row * 68
+
+        local check = CreateFrame("CheckButton", nil,
+            scopes, "InterfaceOptionsCheckButtonTemplate")
+        check:SetPoint("TOPLEFT", scopes, "TOPLEFT", x, y)
+        check:SetChecked(self.db.debugScopes[scope.key] ~= false)
+        check:SetScript("OnClick", function(button)
+            self.db.debugScopes[scope.key] = button:GetChecked() and true or false
+            self:DebugLog("options", "debug scope " .. scope.key .. "=" ..
+                tostring(self.db.debugScopes[scope.key]))
+        end)
+
+        local label = scopes:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        label:SetPoint("LEFT", check, "RIGHT", 5, 0)
+        label:SetText(scope.label)
+
+        local description = scopes:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        description:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 26, 0)
+        description:SetWidth(260)
+        description:SetJustifyH("LEFT")
+        description:SetTextColor(0.72, 0.72, 0.72)
+        description:SetText(scope.description)
+    end
+
+    frame:SetContentHeight(390)
 end
 
 function addon:BuildOptionsPanel()
@@ -1491,9 +1526,9 @@ function addon:BuildOptionsPanel()
         local version = self.panel._versionText
         local header = version:GetParent()
         version:ClearAllPoints()
-        version:SetPoint("RIGHT", header, "TOPRIGHT", -40, -16)
+        version:SetPoint("RIGHT", header, "TOPRIGHT", -38, -16)
         self._debugWrench = UI:CreateConfigButton(version, {
-            width = 16, height = 16, x = 6, y = 0,
+            width = 14, height = 14, x = 6, y = 0,
             tooltip = "Open debug options",
             onClick = function()
                 self.panel:SelectTab(self._debugTabIndex)
@@ -1504,14 +1539,12 @@ function addon:BuildOptionsPanel()
         self._debugWrench.gear:SetTexture(
             "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
         self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
-        self:SetDebugActive(false)
     end
     if type(self.panel.SelectTab) == "function" then
         local baseSelectTab = self.panel.SelectTab
         self.panel.SelectTab = function(panel, index)
             baseSelectTab(panel, index)
             self:DebugLog("options", "selected page " .. tostring(index))
-            self:SetDebugActive(index == self._debugTabIndex)
         end
     end
     if self.db.OnProfileChanged then

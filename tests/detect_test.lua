@@ -275,12 +275,11 @@ check("fit width never drops below the unlock caption floor",
     Terrain.FitWidth(120, 168) == 168)
 check("fit width ignores a stale wide canvas",
     Terrain.FitWidth(180, 40) < 260)
-check("manual resize width is kept exactly",
-    Terrain.ResolveFrameWidth(500, 180, true) == 500)
-check("default mode still hugs the tiles",
-    Terrain.ResolveFrameWidth(500, 180, false) == 180)
-check("manual resize never goes below the minimum",
-    Terrain.ResolveFrameWidth(20, 180, true) == 80)
+check("corner resize scales the whole HUD",
+    Terrain.ScaleFromResize(1, 200, 300) == 1.5)
+check("corner resize clamps to the supported scale range",
+    Terrain.ScaleFromResize(1, 200, 10) == 0.5
+    and Terrain.ScaleFromResize(1, 200, 2000) == 2.0)
 tiles, requiredWidth = Terrain.ComputeLayout({ "forest", "wasteland" }, 880, {
     showIcons = true, showText = true, layout = "Horizontal",
 }, function(label) return #label * 7 end)
