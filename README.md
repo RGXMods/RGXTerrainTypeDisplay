@@ -12,6 +12,14 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 └──────────────────────────────────────────────┘
 ```
 
+## Release notes
+
+### v1.0.0
+
+- Added a compact, locked-by-default HUD for WoW Forever biomes and terrain-dependent gear eligibility.
+- Added live tile previews, 12 display presets, and profiles in Blizzard Settings.
+- Added Ctrl+left-drag to move the HUD and Alt+left-click to open Settings.
+
 ## HUD
 
 - **One tile per active biome**, including multi-biome zones and instances.
