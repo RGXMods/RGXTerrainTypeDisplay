@@ -39,14 +39,14 @@ All styles use the same renderer and can be changed live:
 
 `/ttd` opens the shared RGX settings panel.
 
-- **Indicator:** Enable indicator and Lock frame.
-- **Terrain list:** Show icons, Icon size, Show biome names, Text size, Tile order (detection or name).
-- **Layout:** Horizontal or Vertical orientation and overall scale.
-- **Appearance:** Biome-colored text, Tile background, Tile borders and Background opacity.
-- **Frame:** Move / Resize and Reset Defaults.
-- **Live preview:** the banner uses the actual active biome list and the same tile code, sizes and order as the HUD.
+- **General:** Enable indicator, Lock frame, Move / Resize and Reset Defaults.
+- **Display — Icons:** Show biome icons and Icon size.
+- **Display — Labels:** Show biome names, Text size and Biome-colored text.
+- **Display — Arrangement:** Horizontal or Vertical orientation, detection/name tile order and overall scale.
+- **Display — Tile style:** Tile background, Tile borders and Background opacity.
+- **Live preview:** the banner uses the actual active biome list and the same tile code, sizes and order as the HUD. Overall scale is deliberately not previewed.
 - **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. Profile changes immediately update the HUD.
-- **Debug:** the material-style gear beside the version opens live detection diagnostics and a copyable report.
+- **Debug:** the material wrench beside the version opens a full Debug Options page with a master switch, a two-column modular scope grid with per-scope descriptions, Copy diagnostics and Enable all scopes.
 
 Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.
 

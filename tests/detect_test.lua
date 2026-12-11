@@ -275,6 +275,12 @@ check("fit width never drops below the unlock caption floor",
     Terrain.FitWidth(120, 168) == 168)
 check("fit width ignores a stale wide canvas",
     Terrain.FitWidth(180, 40) < 260)
+check("manual resize width is kept exactly",
+    Terrain.ResolveFrameWidth(500, 180, true) == 500)
+check("default mode still hugs the tiles",
+    Terrain.ResolveFrameWidth(500, 180, false) == 180)
+check("manual resize never goes below the minimum",
+    Terrain.ResolveFrameWidth(20, 180, true) == 80)
 tiles, requiredWidth = Terrain.ComputeLayout({ "forest", "wasteland" }, 880, {
     showIcons = true, showText = true, layout = "Horizontal",
 }, function(label) return #label * 7 end)
@@ -416,6 +422,19 @@ stubAddon:ApplyDbToFrame()
 check("unlocked HUD exposes title and resize handle",
     stubAddon._frame._resizeHandle._shown == true and stubAddon._frame._dragText._shown == true)
 
+stubAddon.db = { debugMode = true, debugScopes = { detection = false } }
+stubAddon:EnsureDebugDefaults()
+local printCount = #stubAddon._prints
+stubAddon:DebugLog("detection", "filtered")
+check("deselected debug scope stays silent", #stubAddon._prints == printCount)
+stubAddon:DebugLog("core", "visible")
+check("selected debug scope writes to chat",
+    #stubAddon._prints == printCount + 1
+    and stubAddon._prints[#stubAddon._prints]:find("visible", 1, true) ~= nil)
+stubAddon.db.debugMode = false
+stubAddon:DebugLog("core", "muted")
+check("master debug switch gates every scope", #stubAddon._prints == printCount + 1)
+
 stubAddon.db = {
     enabled = true, lockFrame = true, showIcons = true, showText = true,
     layout = "Horizontal", scale = 100, opacity = 90,
@@ -439,6 +458,15 @@ stubAddon.db.frameHeight = 240
 stubAddon:Refresh()
 check("frame height follows content rows, ignoring stale saved height",
     stubAddon._frame._sizeH == 34)
+local lockedW, lockedH = stubAddon._frame._sizeW, stubAddon._frame._sizeH
+local lockedTileY = stubAddon._frame._tilePool[1].points[#stubAddon._frame._tilePool[1].points][5]
+stubAddon.db.lockFrame = false
+stubAddon:Refresh()
+check("unlocking never moves or resizes the HUD",
+    stubAddon._frame._sizeW == lockedW and stubAddon._frame._sizeH == lockedH
+    and stubAddon._frame._tilePool[1].points[#stubAddon._frame._tilePool[1].points][5] == lockedTileY)
+stubAddon.db.lockFrame = true
+stubAddon:Refresh()
 
 local sampleBanner = widget()
 sampleBanner._sizeW = 360

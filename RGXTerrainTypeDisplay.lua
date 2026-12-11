@@ -473,6 +473,19 @@ function Terrain.OrderBiomes(list, mode)
     return ordered
 end
 
+-- Debug is modular: the master switch gates all output, and each scope can be
+-- selected independently. Scope keys are stable debug categories, not UI text.
+Terrain.DEBUG_SCOPES = {
+    { key = "core",        label = "Core",             description = "Addon lifecycle, settings and errors." },
+    { key = "detection",   label = "Detection",        description = "Zone, instance, map and area resolution." },
+    { key = "layout",      label = "Layout",           description = "Frame sizing, wrapping and saved geometry." },
+    { key = "render",      label = "Render",           description = "Tile creation, textures, names and colors." },
+    { key = "options",     label = "Options",          description = "Panel pages, tabs and control changes." },
+    { key = "profiles",    label = "Profiles",         description = "Profile switches and persistence." },
+    { key = "commands",    label = "Commands",         description = "Slash command parsing and bindings." },
+    { key = "diagnostics", label = "Diagnostics",      description = "Generated report contents and copies." },
+}
+
 -- Pure tile layout shared by the live HUD and the inline options sample.
 -- `measure(label)` returns text width; the fallback is deliberately conservative
 -- for offline tests. Coordinates are top-left pixels, before frame scale.
@@ -543,6 +556,15 @@ function Terrain.FitWidth(requiredWidth, minWidth)
     return math.max(needed, floor)
 end
 
+-- Default mode hugs the tiles. Once the player drags the resize handle, the
+-- width they chose is the frame width and only limits where tiles wrap.
+function Terrain.ResolveFrameWidth(dbWidth, requiredWidth, manual)
+    if manual then
+        return math.max(80, tonumber(dbWidth) or 80)
+    end
+    return Terrain.FitWidth(requiredWidth, 40)
+end
+
 -- A preview at a large scale can be wider than the panel banner. Cap the
 -- preview's own scale so the tiles stay inside the inset canvas instead of
 -- clipping at the panel edge. The real HUD keeps the user's scale.
@@ -582,8 +604,10 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         biomeColors   = true,
         showBackground = true,
         showBorders   = true,
-        frameWidth    = 260,
-        frameHeight   = 34,
+        frameWidth     = 260,
+        frameHeight    = 34,
+        frameWidthManual = false,
+        debugMode     = false,
     },
 
     every = {
@@ -592,6 +616,7 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
 
     onInit = function(self)
         self.Terrain = Terrain
+        self:EnsureDebugDefaults()
         self._customZones = {}
         if type(self.db) == "table" then
             local saved = self.db.customZones
@@ -607,6 +632,7 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         self:RegisterEvent("PLAYER_ENTERING_WORLD", function() self:Refresh() end, "ttd_world")
 
         self:Refresh()
+        self:DebugLog("core", "initialized " .. tostring(_G.RGXFramework.version or "unknown"))
     end,
 }
 
@@ -983,9 +1009,11 @@ function addon:BuildFrame()
         frame:SetMinResize(80, 34)
     end
 
+    -- Editing chrome is outside the tile area on purpose: unlocking must not
+    -- change the frame's size, position, or the tiles' final layout.
     frame._dragText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    frame._dragText:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -7)
-    frame._dragText:SetText("Terrain Indicator — unlocked")
+    frame._dragText:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -3)
+    frame._dragText:SetText("Unlocked — drag tiles to move, corner to resize")
     frame._dragText:SetTextColor(0.35, 0.75, 0.55)
 
     frame._startDrag = function()
@@ -997,7 +1025,7 @@ function addon:BuildFrame()
     frame:SetScript("OnDragStop", frame._stopDrag)
 
     local handle = CreateFrame("Button", nil, frame)
-    handle:SetSize(16, 16)
+    handle:SetSize(20, 20)
     handle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     handle._texture = handle:CreateTexture(nil, "ARTWORK")
     handle._texture:SetAllPoints()
@@ -1012,7 +1040,8 @@ function addon:BuildFrame()
         frame._resizing = nil
         frame:StopMovingOrSizing()
         if type(self.db) == "table" then
-            self.db.frameWidth = math.floor(frame:GetWidth() + 0.5)
+            self.db.frameWidth = math.max(80, math.floor(frame:GetWidth() + 0.5))
+            self.db.frameWidthManual = true
         end
         self:Refresh()
     end)
@@ -1056,6 +1085,11 @@ function addon:Refresh()
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
     list = Terrain.OrderBiomes(list, self.db.sortOrder)
+    local signature = table.concat(list, ",") .. "|" .. tostring(source)
+    if signature ~= self._debugSignature then
+        self._debugSignature = signature
+        self:DebugLog("detection", "biomes=" .. table.concat(list, ", ") .. " source=" .. tostring(source))
+    end
     if #list == 0 then
         -- Unknown terrain never produces a false active-biome tile.
         frame:Hide()
@@ -1075,19 +1109,30 @@ function addon:Refresh()
         biomeColors = self.db.biomeColors,
         showBackground = self.db.showBackground,
         showBorders = self.db.showBorders,
-        topOffset = self.db.lockFrame == false and 28 or 4,
+        topOffset = 4,
     }
     local width = tonumber(self.db.frameWidth) or 260
     local _, requiredWidth, requiredHeight = self:RenderTiles(frame, list, width, opts)
+    if self._debugRenderSignature ~= signature then
+        self._debugRenderSignature = signature
+        self:DebugLog("render", "rendered " .. tostring(#list) .. " tile(s) at " ..
+            tostring(opts.iconSize) .. "px icon / " .. tostring(opts.textSize) .. "px text")
+    end
     if not frame._resizing then
-        -- Height follows the wrapped rows and the width hugs the tiles; the
-        -- saved width only limits where they wrap, so an old wide resize never
-        -- leaves an empty strip. Unlocked mode reserves room for its caption.
-        local minWidth = 40
-        if self.db.lockFrame == false and frame._dragText then
-            minWidth = math.ceil((frame._dragText:GetStringWidth() or 0) + 20)
+        -- Default mode hugs the tiles. A width chosen with the resize handle is
+        -- kept exactly, so dragging the corner produces a stable size instead
+        -- of snapping back. Lock state never changes either dimension.
+        frame:SetSize(
+            Terrain.ResolveFrameWidth(self.db.frameWidth, requiredWidth,
+                self.db.frameWidthManual == true),
+            math.max(34, requiredHeight))
+        local sizeKey = tostring(math.floor(frame:GetWidth() + 0.5)) .. "x" ..
+            tostring(math.floor(frame:GetHeight() + 0.5))
+        if self._debugSizeKey ~= sizeKey then
+            self._debugSizeKey = sizeKey
+            self:DebugLog("layout", "frame=" .. sizeKey ..
+                " manualWidth=" .. tostring(self.db.frameWidthManual == true))
         end
-        frame:SetSize(Terrain.FitWidth(requiredWidth, minWidth), math.max(34, requiredHeight))
     end
     self._lastReport, self._lastList, self._lastSource = gathered, list, source
 end
@@ -1102,6 +1147,23 @@ local function biomeListText(list)
     return table.concat(parts, ", ")
 end
 
+function addon:EnsureDebugDefaults()
+    if type(self.db) ~= "table" then return end
+    if type(self.db.debugScopes) ~= "table" then self.db.debugScopes = {} end
+    for _, scope in ipairs(Terrain.DEBUG_SCOPES) do
+        if self.db.debugScopes[scope.key] == nil then
+            self.db.debugScopes[scope.key] = true
+        end
+    end
+end
+
+function addon:DebugLog(scope, message)
+    if type(self.db) ~= "table" or self.db.debugMode ~= true then return end
+    local scopes = self.db.debugScopes
+    if type(scopes) == "table" and scopes[scope] == false then return end
+    self:Print("|cff8a8a8a[" .. tostring(scope) .. "]|r " .. tostring(message))
+end
+
 function addon:ResetDisplayDefaults()
     local defaults = {
         enabled = true, lockFrame = true, showIcons = true, showText = true,
@@ -1109,7 +1171,7 @@ function addon:ResetDisplayDefaults()
         sortOrder = "detection",
         layout = "Horizontal", scale = 100, opacity = 90,
         biomeColors = true, showBackground = true, showBorders = true,
-        frameWidth = 260, frameHeight = 34,
+        frameWidth = 260, frameHeight = 34, frameWidthManual = false,
         framePoint = nil, frameX = nil, frameY = nil,
     }
     for key, value in pairs(defaults) do self.db[key] = value end
@@ -1214,7 +1276,7 @@ function addon:BuildGeneralTab(frame)
             self:Refresh()
         end,
     })
-    frameCard.flow:Add(move)
+    frameCard.flow:Add(move, { fill = true })
     local reset = UI:CreateButton(frameCard.content, {
         text = "Reset Defaults", width = 130, height = 22,
         onClick = function()
@@ -1226,8 +1288,8 @@ function addon:BuildGeneralTab(frame)
             })
         end,
     })
-    frameCard.flow:Add(reset)
-    B.addNote(frameCard, "Move / Resize closes Options, unlocks the HUD, and saves its new position when you lock it again.")
+    frameCard.flow:Add(reset, { fill = true })
+    B.addNote(frameCard, "Unlocking only adds the outline and handles; tiles do not move or resize, so this is the final position. Dragging the corner keeps the width you choose. Lock again to save.")
 
     B.finish(190)
 end
@@ -1235,35 +1297,39 @@ end
 function addon:BuildDisplayTab(frame)
     local B = self:CreateOptionCardBuilder(frame)
 
-    local terrainList = B.addCard(1, "Terrain list")
-    B.addToggle(terrainList, "showIcons", "Show icons", true)
-    B.addSlider(terrainList, "iconSize", "Icon size", 12, 28, 18, "px")
-    B.addToggle(terrainList, "showText", "Show biome names", true)
-    B.addSlider(terrainList, "textSize", "Text size", 8, 16, 11, "px")
-    B.addDropdown(terrainList, "sortOrder", "Tile order", {
+    local icons = B.addCard(1, "Icons")
+    B.addToggle(icons, "showIcons", "Show biome icons", true)
+    B.addSlider(icons, "iconSize", "Icon size", 12, 28, 18, "px")
+    B.addNote(icons, "Uses Blizzard's in-game zone artwork.")
+
+    local labels = B.addCard(1, "Labels")
+    B.addToggle(labels, "showText", "Show biome names", true)
+    B.addSlider(labels, "textSize", "Text size", 8, 16, 11, "px")
+    B.addToggle(labels, "biomeColors", "Biome-colored text", true)
+
+    local arrangement = B.addCard(2, "Arrangement")
+    B.addDropdown(arrangement, "layout", "Orientation", {
+        { text = "Horizontal — wrap across", value = "Horizontal" },
+        { text = "Vertical — one per row", value = "Vertical" },
+    })
+    B.addDropdown(arrangement, "sortOrder", "Tile order", {
         { text = "Detection order", value = "detection" },
         { text = "Name (A-Z)", value = "name" },
     })
-    B.addNote(terrainList, "Icons are Blizzard's own zone artwork. The preview above uses the live biome list and these exact size and order settings.")
+    B.addSlider(arrangement, "scale", "Overall scale", 50, 200, 100)
 
-    local layoutCard = B.addCard(2, "Layout")
-    B.addDropdown(layoutCard, "layout", "Orientation", {
-        { text = "Horizontal", value = "Horizontal" },
-        { text = "Vertical", value = "Vertical" },
-    })
-    B.addSlider(layoutCard, "scale", "Overall scale", 50, 200, 100)
-    B.addNote(layoutCard, "Horizontal wraps tiles within the frame width; Vertical stacks one tile per row.")
-
-    local appearance = B.addCard(2, "Appearance")
-    B.addToggle(appearance, "biomeColors", "Biome-colored text", true)
-    B.addToggle(appearance, "showBackground", "Tile background", true)
-    B.addToggle(appearance, "showBorders", "Tile borders", true)
-    B.addSlider(appearance, "opacity", "Background opacity", 0, 100, 90)
+    local tiles = B.addCard(2, "Tile style")
+    B.addToggle(tiles, "showBackground", "Tile background", true)
+    B.addToggle(tiles, "showBorders", "Tile borders", true)
+    B.addSlider(tiles, "opacity", "Background opacity", 0, 100, 90)
+    B.addNote(tiles, "The preview above uses the live biome list and these exact settings. Overall scale is not previewed.")
 
     B.finish(400)
 end
 
 function addon:DiagnosticsText()
+    self:EnsureDebugDefaults()
+    self:DebugLog("diagnostics", "generated diagnostics report")
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
     local version = safeCall(C_AddOns and C_AddOns.GetAddOnMetadata, "RGXTerrainTypeDisplay", "Version")
@@ -1283,6 +1349,82 @@ function addon:DiagnosticsText()
         "Biomes: " .. biomeListText(list),
         "Localized area names indexed: " .. tostring(gathered.areaIndexCount or 0),
     }, "\n")
+end
+
+function addon:SetDebugActive(active)
+    local texture = self._debugWrench and self._debugWrench.gear
+    if not texture then return end
+    if active then
+        texture:SetDesaturated(false)
+        texture:SetVertexColor(0.929, 0.420, 0.522)
+    else
+        texture:SetDesaturated(true)
+        texture:SetVertexColor(1, 1, 1)
+    end
+end
+
+function addon:BuildDebugTab(frame)
+    self:EnsureDebugDefaults()
+    local UI = assert(_G.RGXFramework:GetUI())
+    local canvas = frame._rgxCanvas or frame
+
+    -- BLU-style title band: one page heading, the master switch, and the
+    -- diagnostic actions. Scopes sit in their own two-column section below.
+    local headerCard = UI:CreateCard(canvas, { title = "Debug Options" })
+    headerCard.flow:Add(UI:CreateSwitch(headerCard.content, {
+        key = "debugMode", label = "Debug mode", storage = self.db, default = false,
+        onChange = function(value)
+            self:DebugLog("options", "debug mode=" .. tostring(value == true))
+        end,
+    }), { fill = true })
+    headerCard.flow:Add(UI:CreateLabel(headerCard.content, {
+        text = "Only the selected scopes write diagnostic lines to chat. This output never changes HUD behaviour.",
+        size = "small", color = "muted", wrap = true,
+    }), { fill = true })
+    headerCard.flow:Add(UI:CreateButton(headerCard.content, {
+        text = "Copy diagnostics", width = 220, height = 22,
+        onClick = function()
+            _G.RGXFramework:ShowExportDialog(
+                "Terrain Indicator diagnostics", self:DiagnosticsText())
+        end,
+    }))
+    headerCard.flow:Add(UI:CreateButton(headerCard.content, {
+        text = "Enable all scopes", width = 220, height = 22,
+        onClick = function()
+            for _, scope in ipairs(Terrain.DEBUG_SCOPES) do
+                self.db.debugScopes[scope.key] = true
+            end
+            self.panel:InvalidateAllTabs()
+            self.panel:Refresh()
+        end,
+    }))
+    headerCard:AutoHeight()
+
+    local scopesCard = UI:CreateCard(canvas, {
+        title = "Scopes", columns = 2, gap = 6, columnGap = 18,
+    })
+    scopesCard:ClearAllPoints()
+    scopesCard:SetPoint("TOPLEFT", headerCard, "BOTTOMLEFT", 0, -10)
+    scopesCard:SetPoint("TOPRIGHT", headerCard, "BOTTOMRIGHT", 0, -10)
+    for index, scope in ipairs(Terrain.DEBUG_SCOPES) do
+        local column = (index % 2 == 1) and 1 or 2
+        local host = scopesCard.columns[column]
+        local flow = scopesCard.flows[column]
+        flow:Add(UI:CreateSwitch(host, {
+            key = scope.key, label = scope.label,
+            storage = self.db.debugScopes, default = true,
+            onChange = function()
+                self:DebugLog("options", "debug scope " .. scope.key .. "=" ..
+                    tostring(self.db.debugScopes[scope.key] == true))
+            end,
+        }), { fill = true })
+        flow:Add(UI:CreateLabel(host, {
+            text = scope.description, size = "small", color = "muted", wrap = true,
+        }), { fill = true })
+    end
+    scopesCard:AutoHeight()
+
+    frame:SetContentHeight(460)
 end
 
 function addon:BuildOptionsPanel()
@@ -1329,28 +1471,52 @@ function addon:BuildOptionsPanel()
         },
     })
 
+    -- Debug is a full page reached from the wrench, like BLU. Its tab button is
+    -- hidden so the visible row stays General / Display / Profiles and there is
+    -- no second Debug entry.
+    local tabArea = self.panel.tabs[1] and self.panel.tabs[1]:GetParent()
+    local oneRowHeight = tabArea and tabArea:GetHeight() or 33
+    self._debugTabIndex = self.panel:AddTab({
+        text = "Debug",
+        icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+        content = function(frame) self:BuildDebugTab(frame) end,
+    })
+    self.panel.tabs[self._debugTabIndex]:Hide()
+    if tabArea then tabArea:SetHeight(oneRowHeight) end
+
     if self.panel._versionText then
-        -- Reserve the header action slot before attaching the gear: the
+        -- Reserve the header action slot before attaching the button: the
         -- framework anchors the button 6px past the version text, so moving the
-        -- text in by gear width + padding keeps the icon inside the header.
+        -- text in by action width + padding keeps the icon inside the header.
         local version = self.panel._versionText
         local header = version:GetParent()
         version:ClearAllPoints()
         version:SetPoint("RIGHT", header, "TOPRIGHT", -40, -16)
         self._debugWrench = UI:CreateConfigButton(version, {
-            width = 18, height = 18, x = 6,
-            tooltip = "Copy terrain diagnostics",
+            width = 16, height = 16, x = 6, y = 0,
+            tooltip = "Open debug options",
             onClick = function()
-                _G.RGXFramework:ShowExportDialog(
-                    "Terrain Indicator diagnostics", self:DiagnosticsText())
+                self.panel:SelectTab(self._debugTabIndex)
             end,
         })
-        -- Diagnostics is a wrench action, not the framework's settings gear.
-        self._debugWrench.gear:SetTexture("Interface\\Icons\\INV_Misc_Wrench_01")
+        -- A flat material wrench, not the framework settings gear and not a
+        -- WoW macro icon.
+        self._debugWrench.gear:SetTexture(
+            "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
         self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
+        self:SetDebugActive(false)
+    end
+    if type(self.panel.SelectTab) == "function" then
+        local baseSelectTab = self.panel.SelectTab
+        self.panel.SelectTab = function(panel, index)
+            baseSelectTab(panel, index)
+            self:DebugLog("options", "selected page " .. tostring(index))
+            self:SetDebugActive(index == self._debugTabIndex)
+        end
     end
     if self.db.OnProfileChanged then
         self.db:OnProfileChanged(function()
+            self:DebugLog("profiles", "profile changed; refreshing HUD")
             self:Refresh()
             if self.panel then
                 self.panel:InvalidateAllTabs()
@@ -1377,6 +1543,8 @@ function addon:PrintHelp()
 end
 
 function addon:HandleSlash(msg)
+    self:EnsureDebugDefaults()
+    self:DebugLog("commands", "/ttd " .. tostring(msg or ""))
     local text = string.lower(string.gsub(tostring(msg or ""), "^%s+", ""))
     text = string.gsub(text, "%s+$", "")
 
