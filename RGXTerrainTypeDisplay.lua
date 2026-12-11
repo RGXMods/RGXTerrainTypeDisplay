@@ -1668,6 +1668,13 @@ function addon:BuildOptionsPanel()
         -- owns both, and the panel fills the category canvas.
         openInSettings = true,
         registerInSettings = true,
+        onVersionClick = function() self:ShowChangelog() end,
+        headerAction = {
+            icon = DEBUG_ICON,
+            desaturate = false,
+            tooltip = "Open debug options",
+            onClick = function() self.panel:SelectTab(self._debugTabIndex) end,
+        },
         theme = {
             primary = { 0.929, 0.420, 0.522 },
             accent = { 0.545, 0.082, 0.220 },
@@ -1710,10 +1717,9 @@ function addon:BuildOptionsPanel()
     self.panel.tabs[self._debugTabIndex]:Hide()
     if tabArea then tabArea:SetHeight(oneRowHeight) end
 
-    if self.panel._versionText then
-        -- TODO(RGX-Framework #157): the shared header will own the action slot
-        -- and icon. Until that lands, reserve the version text and swap the
-        -- gear texture here; remove both when #157 ships.
+    if self.panel._versionText and not self.panel.headerActionButton then
+        -- Keep the header actions working on Framework versions that predate
+        -- the shared header slot.
         local version = self.panel._versionText
         local header = version:GetParent()
         version:ClearAllPoints()
