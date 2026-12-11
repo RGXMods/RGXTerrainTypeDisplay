@@ -28,6 +28,28 @@ function stubAddon:RegisterEvent() end
 _G.RGXFramework = {
     RequireContract = function() return true end,
 }
+
+-- Pass a Framework checkout to exercise the same integration tests with the
+-- actual shared resolver. The default run covers the shipped fallback.
+local frameworkPath = arg and arg[1]
+local sharedWorldMap
+local sharedLookupCalls = 0
+if frameworkPath then
+    sharedWorldMap = {}
+    function RGXFramework:GetWorldMap() return sharedWorldMap end
+    function RGXFramework:GetModule(name)
+        assert(name == "worldmap")
+        return sharedWorldMap
+    end
+    for _, file in ipairs({ "forever-biome-areas.lua", "forever-biomes.lua" }) do
+        assert(loadfile(frameworkPath .. "/modules/worldmap/" .. file))("RGX-Framework", RGXFramework)
+    end
+    local lookup = sharedWorldMap.FindForeverBiomes
+    function sharedWorldMap:FindForeverBiomes(...)
+        sharedLookupCalls = sharedLookupCalls + 1
+        return lookup(self, ...)
+    end
+end
 -- RGXAddon is curried in Lua sugar: RGXAddon "Name" { opts } parses as
 -- RGXAddon("Name")({ opts }), so the stub returns a function for strings.
 _G.RGXAddon = function(name, opts)
@@ -151,6 +173,9 @@ local gathered = stubAddon:GatherSignals()
 local resolved = Terrain.Resolve(gathered.signals)
 check("gathered signals resolve custom binding", eqList(resolved, "forest", "haunted"))
 check("gathered names from stubs", gathered.zone == "Test Zone" and gathered.subzone == "Grassy Subzone")
+if sharedWorldMap then
+    check("runtime uses Framework's biome resolver when available", sharedLookupCalls > 0)
+end
 
 stubAddon:HandleSlash("clear")
 check("/ttd clear removes binding", stubAddon._customZones["Grassy Subzone"] == nil)
