@@ -1,4 +1,4 @@
-# RGX | Terrain Indicator!
+# RGX | Terrain Indicator
 
 **A compact, persistent terrain-buff indicator for World of Warcraft Forever.** Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the Forever client (Interface 16001).
 
@@ -90,7 +90,7 @@ Accepted aliases include `grassland`, `swamp`, `cavern`, `ice`, `snow`, `sand`, 
 3. Enable it in the AddOns list.
 4. Use `/ttd` for options. Unlock the HUD only when you want to move or resize it.
 
-The repository and folder retain the `RGXTerrainTypeDisplay` development identity; the player-facing product name is **RGX | Terrain Indicator!**. SavedVariables remain `RGXTerrainTypeDisplayDB` so upgrades do not wipe settings.
+The repository and folder retain the `RGXTerrainTypeDisplay` development identity; the player-facing product name is **RGX | Terrain Indicator**. SavedVariables remain `RGXTerrainTypeDisplayDB` so upgrades do not wipe settings.
 
 ## Data and icon sources
 

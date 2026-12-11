@@ -1,5 +1,5 @@
 --=====================================================================================
--- RGX | Terrain Indicator! (WoW Forever only, Interface 16001)
+-- RGX | Terrain Indicator (WoW Forever only, Interface 16001)
 --
 -- Shows which Forever biome(s) you are standing in, so biome-synergy gear
 -- (mostly trinkets whose effect amplifies in a matching biome) can be chosen
@@ -493,6 +493,14 @@ function Terrain.ComputeLayout(biomes, frameWidth, opts, measure)
     return placements, math.max(40, maxRight), height
 end
 
+-- The options banner previews the terrain the player is actually standing in.
+-- Only when detection has no answer does it fall back to a labelled sample, so
+-- the preview can never pass off an invented biome as the live one.
+function Terrain.PreviewBiomes(active, sample)
+    if type(active) == "table" and #active > 0 then return active, "live" end
+    return sample or { "forest", "wasteland" }, "sample"
+end
+
 -- The saved width is a wrap limit, not a fixed canvas: the window hugs the
 -- tiles it actually shows so a wide past resize never leaves an empty strip.
 -- The floor leaves room for the "unlocked" caption above the tiles.
@@ -500,6 +508,17 @@ function Terrain.FitWidth(requiredWidth, minWidth)
     local needed = math.max(40, tonumber(requiredWidth) or 40)
     local floor = math.max(40, tonumber(minWidth) or 40)
     return math.max(needed, floor)
+end
+
+-- A preview at a large scale can be wider than the panel banner. Cap the
+-- preview's own scale so the tiles stay inside the inset canvas instead of
+-- clipping at the panel edge. The real HUD keeps the user's scale.
+function Terrain.FitPreviewScale(scale, requiredWidth, availableWidth)
+    local wanted = math.max(0.1, tonumber(scale) or 1)
+    local needed = math.max(1, tonumber(requiredWidth) or 1)
+    local available = math.max(40, tonumber(availableWidth) or 40)
+    if needed * wanted <= available then return wanted end
+    return available / needed
 end
 
 --------------------------------------------------------------------------------
@@ -511,10 +530,10 @@ local function addonHandleSlash(self, msg)
 end
 
 local addon = RGXAddon "RGXTerrainTypeDisplay" {
-    brand   = "58be81",
+    brand   = "ED6B85",
     slash   = { "ttd", "rgxttd", handler = addonHandleSlash },
     minimap = false,
-    title   = "RGX Terrain Indicator!",
+    title   = "RGX | Terrain Indicator",
 
     db = {
         enabled       = true,
@@ -840,29 +859,36 @@ function addon:RefreshSample(force)
         showBorders = self.db.showBorders,
         topOffset = 4,
     }
+    local gatheredOk, gathered = pcall(self.GatherSignals, self)
+    local active = gatheredOk and Terrain.Resolve(gathered.signals) or nil
+    local biomes, previewKind = Terrain.PreviewBiomes(active)
     local key = table.concat({
         tostring(opts.showIcons), tostring(opts.showText), tostring(opts.layout),
         tostring(opts.opacity), tostring(opts.biomeColors),
         tostring(opts.showBackground), tostring(opts.showBorders),
-        tostring(scale), tostring(sampleWidth),
+        tostring(scale), tostring(sampleWidth), previewKind,
+        table.concat(biomes, ","),
     }, "|")
     if not force and key == self._sampleKey then return end
     self._sampleKey = key
 
     if self._sampleCaption then
-        self._sampleCaption:SetText("|cff9a9a9aPreview — |r|cff58be81"
-            .. tostring(opts.layout or "Horizontal") .. "|r")
+        local source = previewKind == "live" and "Live terrain" or "Example (no terrain detected)"
+        self._sampleCaption:SetText("|cff9a9a9a" .. source
+            .. " — |r|cffed6b85" .. tostring(opts.layout or "Horizontal") .. "|r")
     end
     -- Keep scaled tiles inside the same 14px side insets as SQP. The renderer
     -- works in unscaled pixels, so reduce its available width as scale grows.
-    host:SetScale(scale)
-    local contentWidth = math.max(40, (sampleWidth - 28) / scale)
+    local available = math.max(40, sampleWidth - 28)
+    local contentWidth = math.max(40, available / scale)
     local _, requiredWidth, requiredHeight = self:RenderTiles(
-        host, { "forest", "wasteland" }, contentWidth, opts)
+        host, biomes, contentWidth, opts)
+    local previewScale = Terrain.FitPreviewScale(scale, requiredWidth, available)
+    host:SetScale(previewScale)
     host:ClearAllPoints()
     host:SetPoint("TOP", sample, "TOP", 0, -26)
     host:SetSize(requiredWidth, requiredHeight)
-    sample:SetHeight(26 + requiredHeight * scale + 10)
+    sample:SetHeight(math.ceil(26 + requiredHeight * previewScale + 10))
 end
 
 function addon:BuildPreviewSection(banner)
@@ -1125,15 +1151,24 @@ function addon:BuildGeneralTab(frame)
     local move = UI:CreateButton(frameCard.content, {
         text = "Move / Resize", width = 130, height = 22,
         onClick = function()
+            -- Close first: the panel would otherwise sit on top of the HUD the
+            -- player is being asked to drag.
+            if self.panel and self.panel.Close then self.panel:Close() end
             self.db.lockFrame = false
             self:Refresh()
-            if self.panel then self.panel:InvalidateAllTabs(); self.panel:Refresh() end
         end,
     })
     frameCard.flow:Add(move)
     local reset = UI:CreateButton(frameCard.content, {
         text = "Reset Defaults", width = 130, height = 22,
-        onClick = function() self:ResetDisplayDefaults() end,
+        onClick = function()
+            UI:Confirm({
+                title = "Reset Terrain Indicator",
+                message = "Restore the HUD position, size, layout and appearance to their defaults?",
+                confirm = "Reset", cancel = "Cancel",
+                onConfirm = function() self:ResetDisplayDefaults() end,
+            })
+        end,
     })
     frameCard.flow:Add(reset)
 
@@ -1141,7 +1176,7 @@ function addon:BuildGeneralTab(frame)
         card:AutoHeight()
     end
     for _, flow in ipairs(flows) do flow:Apply() end
-    frame:SetContentHeight(540)
+    frame:SetContentHeight(460)
 end
 
 function addon:DiagnosticsText()
@@ -1166,53 +1201,29 @@ function addon:DiagnosticsText()
     }, "\n")
 end
 
-function addon:SetDebugActive(active)
-    if not self._debugWrench or not self._debugWrench.gear then return end
-    if active then
-        self._debugWrench.gear:SetDesaturated(false)
-        self._debugWrench.gear:SetVertexColor(0.2, 0.85, 1)
-    else
-        self._debugWrench.gear:SetDesaturated(true)
-        self._debugWrench.gear:SetVertexColor(0.55, 0.55, 0.55)
-    end
-end
-
-function addon:BuildDebugTab(frame)
-    local UI = assert(_G.RGXFramework:GetUI())
-    local canvas = frame._rgxCanvas or frame
-    local card = UI:CreateCard(canvas, { title = "Terrain diagnostics" })
-    card:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, 0)
-    card:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, 0)
-    local text = UI:CreateLabel(card.content, {
-        text = self:DiagnosticsText(), size = "small", color = "muted", wrap = true,
-    })
-    card.flow:Add(text, { fill = true })
-    local copy = UI:CreateButton(card.content, {
-        text = "Copy diagnostics", width = 140, height = 22,
-        onClick = function()
-            _G.RGXFramework:ShowExportDialog("Terrain Indicator diagnostics", self:DiagnosticsText())
-        end,
-    })
-    card.flow:Add(copy)
-    card:AutoHeight()
-    frame:SetContentHeight(330)
-    frame:HookScript("OnShow", function() self:SetDebugActive(true) end)
-    frame:HookScript("OnHide", function() self:SetDebugActive(false) end)
-end
-
 function addon:BuildOptionsPanel()
     local UI = assert(_G.RGXFramework:GetUI())
-    local r, g, b = Terrain.BiomeColor("forest")
     self.panel = UI:CreateOptionsPanel({
         addonName = "RGXTerrainTypeDisplay",
-        title = "|cff58be81RGX|r |cffffffffTerrain Indicator!|r",
-        icon = Terrain.IconPath("forest"),
-        subtitle = "Track active biomes in World of Warcraft Forever",
-        width = 760,
-        height = 632,
-        maxPerRow = 3,
-        theme = { primary = { r, g, b } },
-        bannerHeight = 70,
+        title = "|cffed6b85RGX|r |cffffffff|||r |cffffffffTerrain Indicator|r",
+        -- Second-wave addons share the framework RGX mark and the AQoL /
+        -- Professions red pair. The lighter half is used for text and controls
+        -- so the panel stays readable on the dark surface.
+        icon = "Interface\\AddOns\\RGX-Framework\\media\\logo.tga",
+        subtitle = "Terrain-dependent gear, visible at a glance",
+        author = "DonnieDice",
+        website = "|cff7289daDiscord:|r |cffffd700discord.gg/N7kdKAHVVF|r",
+        width = 840,
+        height = 640,
+        maxPerRow = 2,
+        -- `/ttd` opens the addon's own RGX panel; it is still listed under
+        -- AddOns, but it is not squeezed into the Blizzard Settings canvas.
+        openInSettings = false,
+        theme = {
+            primary = { 0.929, 0.420, 0.522 },
+            accent = { 0.545, 0.082, 0.220 },
+        },
+        bannerHeight = 84,
         banner = function(frame) self:BuildPreviewSection(frame) end,
         tabs = {
             { text = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
@@ -1227,20 +1238,20 @@ function addon:BuildOptionsPanel()
                   })
                   frame:SetContentHeight(330)
               end },
-            { text = "Debug", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-              content = function(frame) self:BuildDebugTab(frame) end },
         },
     })
 
     if self.panel._versionText then
         self._debugWrench = UI:CreateConfigButton(self.panel._versionText, {
             width = 18, height = 18, x = 6,
-            tooltip = "Open terrain diagnostics",
-            onClick = function() self.panel:SelectTab(3) end,
+            tooltip = "Copy terrain diagnostics",
+            onClick = function()
+                _G.RGXFramework:ShowExportDialog(
+                    "Terrain Indicator diagnostics", self:DiagnosticsText())
+            end,
         })
         self._debugWrench.gear:SetTexture("Interface\\Icons\\INV_Misc_Wrench_01")
         self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
-        self:SetDebugActive(false)
     end
     if self.db.OnProfileChanged then
         self.db:OnProfileChanged(function()

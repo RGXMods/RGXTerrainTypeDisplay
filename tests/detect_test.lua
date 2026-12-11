@@ -57,7 +57,9 @@ if not chunk then
 end
 chunk("RGXTerrainTypeDisplay", namespace)
 
-check("contract opts captured", type(capturedOpts) == "table" and capturedOpts.brand == "58be81")
+check("contract opts captured", type(capturedOpts) == "table"
+    and capturedOpts.brand == "ED6B85"
+    and capturedOpts.title == "RGX | Terrain Indicator")
 check("Terrain Indicator defaults lock HUD and disable minimap",
     capturedOpts.minimap == false and capturedOpts.db.lockFrame == true and
     capturedOpts.db.showIcons == true and capturedOpts.db.showText == true and
@@ -266,6 +268,19 @@ tiles, requiredWidth = Terrain.ComputeLayout({ "forest", "wasteland" }, 880, {
 check("saved 880px wrap width does not leave an empty strip",
     Terrain.FitWidth(requiredWidth, 40) == requiredWidth and requiredWidth < 880)
 
+-- --- Options preview never invents a live biome ---------------------------------
+local preview, previewKind = Terrain.PreviewBiomes({ "wasteland", "desert" })
+check("preview shows the detected terrain",
+    previewKind == "live" and #preview == 2
+    and preview[1] == "wasteland" and preview[2] == "desert")
+preview, previewKind = Terrain.PreviewBiomes({})
+check("preview labels a sample when nothing is detected",
+    previewKind == "sample" and #preview == 2
+    and preview[1] == "forest" and preview[2] == "wasteland")
+preview, previewKind = Terrain.PreviewBiomes(nil)
+check("preview falls back safely without detection data",
+    previewKind == "sample" and #preview == 2)
+
 -- --- Full nested runtime collector ---------------------------------------------
 GetRealZoneText = function() return "Blackrock Mountain" end
 GetZoneText = function() return "Blackrock Mountain" end
@@ -420,22 +435,26 @@ stubAddon._sampleCard = nil
 stubAddon._sampleFlows = nil
 stubAddon:RefreshSample(true)
 local sampleWidthFull = sampleBanner.preview._sizeW
-check("standard sample banner fits one horizontal tile row",
-    sampleBanner._sizeH == 70 and sampleBanner.preview._sizeH == 34)
+check("preview renders the detected Blackrock biomes",
+    sampleBanner.preview._sizeH == 64 and sampleBanner._sizeH == 100)
 stubAddon.db.showText = false
 stubAddon:RefreshSample(true)
-check("sample tile canvas shrinks dynamically for icons-only style",
+check("preview canvas shrinks dynamically for icons-only style",
     sampleBanner.preview._sizeW < sampleWidthFull and sampleBanner._sizeH == 70)
 stubAddon.db.showText = true
 stubAddon.db.layout = "Vertical"
 stubAddon:RefreshSample(true)
-check("sample banner grows dynamically for vertical layout",
-    sampleBanner.preview._sizeH == 64 and sampleBanner._sizeH == 100)
+check("preview banner grows dynamically for vertical layout",
+    sampleBanner.preview._sizeH == 94 and sampleBanner._sizeH == 130)
 stubAddon.db.scale = 200
 stubAddon:RefreshSample(true)
-check("sample banner includes tile scale in its fitted height",
-    sampleBanner._sizeH == 164 and sampleBanner.preview._sizeW <= 170)
+check("preview banner fits a 200% scale without clipping",
+    sampleBanner._sizeH == 212 and sampleBanner.preview._sizeW <= 180)
 stubAddon.db.scale = 100
+check("preview scale cap keeps tiles inside the banner",
+    Terrain.FitPreviewScale(2, 178, 332) < 2
+    and Terrain.FitPreviewScale(1, 178, 332) == 1
+    and Terrain.FitPreviewScale(2, 100, 332) == 2)
 
 GetRealZoneText = function() return "Nowhere Land" end
 GetZoneText = function() return "Nowhere Land" end

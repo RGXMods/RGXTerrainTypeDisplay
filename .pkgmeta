@@ -4,7 +4,10 @@ package-as: RGXTerrainTypeDisplay
 license: LICENSE
 
 ignore:
+  - .github
   - .gitignore
+  - .gitlab-ci.yml
+  - .pkgmeta
   - README.md
   - AGENTS.md
   - docs
