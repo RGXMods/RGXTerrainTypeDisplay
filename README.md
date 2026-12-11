@@ -48,7 +48,7 @@ All styles use the same renderer and can be changed live:
 - **Display — Tile style:** Tile background, Tile borders and Background opacity.
 - **Live preview:** the banner uses the actual active biome list and the same tile code, sizes and order as the HUD. Overall scale is deliberately not previewed.
 - **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. Profile changes immediately update the HUD.
-- **Debug:** the material wrench beside the version opens a full Debug Options page with a master switch, a two-column modular scope grid with per-scope descriptions, Copy diagnostics and Enable all scopes.
+- **Debug:** the bug icon beside the version opens the Debug Options page, with a master switch and a two-column grid of diagnostic scopes.
 
 Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.
 
@@ -100,7 +100,7 @@ The repository and folder retain the `RGXTerrainTypeDisplay` development identit
 - [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide), patch 1.60.1.
 - conquestcapped's WoW Forever Area Bonuses guide.
 - wago.tools DB2 `AreaGroupMember` and `AreaTable` exports for build **1.60.1.71309**, independently transformed by `tools/generate_area_data.py` into 122 area mappings.
-- Terrain icons are Blizzard's own in-game zone textures (`Interface\Icons\Achievement_Zone_*`). The addon ships one original UI-only material wrench glyph (`media/material-wrench.tga`) for the Debug action; it ships no custom terrain artwork, competitor code or generated terrain files.
+- Terrain icons are Blizzard's own in-game zone textures (`Interface\Icons\Achievement_Zone_*`). The addon ships one UI glyph (`media/debug-bug.tga`) for Debug.
 
 Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinkets. Their useful techniques — most-specific place priority, multi-biome lists, instance/map-parent identities, localized area IDs and user overrides — are implemented here in an original compact HUD. Equipment auto-swap, minimap-edge badges and trinket-menu integration are deliberately out of scope.
 

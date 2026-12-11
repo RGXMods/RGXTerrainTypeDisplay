@@ -2,8 +2,8 @@
 """Generate the addon's UI action glyphs as 64x64 RGBA TGA files.
 
 This is not terrain artwork: terrain uses Blizzard's in-game zone textures.
-The one glyph here is the Material Design "build" wrench (Apache-2.0),
-rendered white on transparent for the options header and Debug title bar.
+The debugging bug glyph is rendered white on transparent for the Options
+header and Debug page.
 """
 
 import subprocess
@@ -15,7 +15,12 @@ from PIL import Image
 SIZE = 256
 OUT = Path(__file__).resolve().parent.parent / "media"
 SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-<path fill="#ffffff" d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
+<g fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8.5 7V6a3.5 3.5 0 0 1 7 0v1M9.6 3.5l-2-2m6.8 2 2-2"/>
+  <path d="M6.5 10 3 7.5m3 6H2.5m4 3.5L3 20m14.5-10L21 7.5m-3 6h3.5m-4 3.5L21 20"/>
+  <rect x="6.5" y="7" width="11" height="14" rx="5.5"/>
+  <path d="M12 11v6.5"/>
+</g>
 </svg>
 """
 
@@ -23,8 +28,8 @@ SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        svg_path = Path(tmp) / "wrench.svg"
-        png_path = Path(tmp) / "wrench.png"
+        svg_path = Path(tmp) / "debug-bug.svg"
+        png_path = Path(tmp) / "debug-bug.png"
         svg_path.write_text(SVG, encoding="utf-8")
         subprocess.run([
             "rsvg-convert", "-w", str(SIZE), "-h", str(SIZE),
@@ -32,8 +37,8 @@ def main():
         ], check=True)
         image = Image.open(png_path).convert("RGBA")
         image = image.resize((64, 64), Image.Resampling.LANCZOS)
-        image.save(OUT / "material-wrench.tga", "TGA")
-    print(f"wrote material-wrench.tga to {OUT}")
+        image.save(OUT / "debug-bug.tga", "TGA")
+    print(f"wrote debug-bug.tga to {OUT}")
 
 
 if __name__ == "__main__":

@@ -38,8 +38,10 @@ local AREA_BIOMES = addonNS.AREA_BIOMES or {}
 
 -- BLU chat format: icon prefix, then a coloured bracketed product tag.
 local CHAT_ICON = "|TInterface\\AddOns\\RGX-Framework\\media\\round.tga:16:16:0:0|t"
-local CHAT_PREFIX = CHAT_ICON
-    .. " - |cffffffff[|r|cffed6b85RGX|r |cffffffff| Terrain Indicator|r|cffffffff]|r"
+local DISPLAY_TITLE = "|cff8b1538RGX|r |cffffffff|||r |cffed6b85T|r|cfffffffferrain|r "
+    .. "|cffed6b85I|r|cffffffffndicator|r"
+local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. DISPLAY_TITLE .. "|cffffffff]|r"
+local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
 
 local RGX = _G.RGXFramework
 if type(RGX) ~= "table" or type(RGX.RequireContract) ~= "function" then
@@ -1490,7 +1492,7 @@ function addon:BuildDebugTab(frame)
     local icon = titleBar:CreateTexture(nil, "ARTWORK")
     icon:SetSize(24, 24)
     icon:SetPoint("LEFT", 10, 0)
-    icon:SetTexture("Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
+    icon:SetTexture(DEBUG_ICON)
 
     local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
@@ -1552,8 +1554,8 @@ function addon:BuildDebugTab(frame)
     scopes:SetBackdropBorderColor(bxr, bxg, bxb, 1)
 
     local scopeHeader = CreateFrame("Frame", nil, scopes, "BackdropTemplate")
-    scopeHeader:SetPoint("TOPLEFT", scopes, "TOPLEFT", 1, -1)
-    scopeHeader:SetPoint("TOPRIGHT", scopes, "TOPRIGHT", -1, -1)
+    scopeHeader:SetPoint("TOPLEFT", scopes, "TOPLEFT", 10, -8)
+    scopeHeader:SetPoint("TOPRIGHT", scopes, "TOPRIGHT", -10, -8)
     scopeHeader:SetHeight(26)
     scopeHeader:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -1564,7 +1566,7 @@ function addon:BuildDebugTab(frame)
     local scopeIcon = scopeHeader:CreateTexture(nil, "ARTWORK")
     scopeIcon:SetSize(16, 16)
     scopeIcon:SetPoint("LEFT", 8, 0)
-    scopeIcon:SetTexture("Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
+    scopeIcon:SetTexture(DEBUG_ICON)
     local scopeTitle = scopeHeader:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     scopeTitle:SetPoint("LEFT", scopeIcon, "RIGHT", 6, 0)
     scopeTitle:SetText("Debug Scopes")
@@ -1574,7 +1576,7 @@ function addon:BuildDebugTab(frame)
         local column = (index - 1) % 2
         local row = math.floor((index - 1) / 2)
         local x = -238 + column * 250
-        local y = -36 - row * 40
+        local y = -44 - row * 40
 
         local checkbox = UI:CreateCheckbox(scopes, scope.label)
         checkbox:SetPoint("TOPLEFT", scopes, "TOP", x, y)
@@ -1601,7 +1603,7 @@ function addon:BuildOptionsPanel()
     local UI = assert(_G.RGXFramework:GetUI())
     self.panel = UI:CreateOptionsPanel({
         addonName = "RGXTerrainTypeDisplay",
-        title = "|cffed6b85RGX|r |cffffffff|||r |cffffffffTerrain Indicator|r",
+        title = DISPLAY_TITLE,
         -- Second-wave addons share the framework RGX mark and the AQoL /
         -- Professions red pair. The lighter half is used for text and controls
         -- so the panel stays readable on the dark surface.
@@ -1641,14 +1643,14 @@ function addon:BuildOptionsPanel()
         },
     })
 
-    -- Debug is a full page reached from the wrench, like BLU. Its tab button is
+    -- Debug is a full page reached from the header bug icon. Its tab button is
     -- hidden so the visible row stays General / Display / Profiles and there is
     -- no second Debug entry.
     local tabArea = self.panel.tabs[1] and self.panel.tabs[1]:GetParent()
     local oneRowHeight = tabArea and tabArea:GetHeight() or 33
     self._debugTabIndex = self.panel:AddTab({
         text = "Debug",
-        icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+        icon = DEBUG_ICON,
         content = function(frame) self:BuildDebugTab(frame) end,
     })
     self.panel.tabs[self._debugTabIndex]:Hide()
@@ -1676,18 +1678,15 @@ function addon:BuildOptionsPanel()
         versionButton:SetScript("OnLeave", function()
             if type(GameTooltip) == "table" then GameTooltip:Hide() end
         end)
-        self._debugWrench = UI:CreateConfigButton(version, {
+        local debugButton = UI:CreateConfigButton(version, {
             width = 14, height = 14, x = 6, y = 0,
             tooltip = "Open debug options",
             onClick = function()
                 self.panel:SelectTab(self._debugTabIndex)
             end,
         })
-        -- A flat material wrench, not the framework settings gear and not a
-        -- WoW macro icon.
-        self._debugWrench.gear:SetTexture(
-            "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\material-wrench.tga")
-        self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
+        debugButton.gear:SetTexture(DEBUG_ICON)
+        debugButton.gear:SetTexCoord(0, 1, 0, 1)
     end
     if type(self.panel.SelectTab) == "function" then
         local baseSelectTab = self.panel.SelectTab
