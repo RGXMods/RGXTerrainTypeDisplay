@@ -58,6 +58,12 @@ local DISPLAY_PRESETS = {
     { name = "Vertical", style = { layout = "Vertical" } },
     { name = "Large Labels", style = { textSize = 16, iconSize = 24 } },
     { name = "Borderless", style = { showBackground = false, showBorders = false } },
+    { name = "Compact Icons", style = { showText = false, iconSize = 12 } },
+    { name = "Large Icons", style = { showText = false, iconSize = 28 } },
+    { name = "Neutral Text", style = { showIcons = false, biomeColors = false } },
+    { name = "Stacked Icons", style = { layout = "Vertical", showText = false } },
+    { name = "Stacked Names", style = { layout = "Vertical", showIcons = false } },
+    { name = "High Contrast", style = { biomeColors = false, textSize = 14, opacity = 100 } },
 }
 
 local function setDisplayStyle(db, style)
@@ -1682,10 +1688,11 @@ function addon:BuildOptionsPanel()
                       height = 176,
                       presets = DISPLAY_PRESETS,
                       pagedPresets = true,
+                      presetsPerPage = 6,
                       onPreset = function(preset) self:ApplyDisplayPreset(preset) end,
                       onChange = function() self:Refresh() end,
                   })
-                  frame:SetContentHeight(350)
+                  frame:SetContentHeight(380)
               end },
         },
     })
