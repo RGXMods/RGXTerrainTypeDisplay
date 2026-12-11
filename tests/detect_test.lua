@@ -461,8 +461,9 @@ check("preview banner grows dynamically for vertical layout",
     sampleBanner.preview._sizeH == 94 and sampleBanner._sizeH == 130)
 stubAddon.db.scale = 200
 stubAddon:RefreshSample(true)
-check("preview banner fits a 200% scale without clipping",
-    sampleBanner._sizeH == 204 and sampleBanner.preview._sizeW <= 190)
+check("overall HUD scale does not resize the preview",
+    sampleBanner._sizeH == 130 and sampleBanner.preview._sizeH == 94
+    and sampleBanner.preview._sizeW <= 190)
 stubAddon.db.scale = 100
 check("preview scale cap keeps tiles inside the banner",
     Terrain.FitPreviewScale(2, 178, 332) < 2

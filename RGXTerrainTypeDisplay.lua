@@ -888,7 +888,6 @@ function addon:RefreshSample(force)
     local sample = self._sampleFrame
     if not sample or type(self.db) ~= "table" then return end
     local host = sample.preview or sample
-    local scale = (tonumber(self.db.scale) or 100) / 100
     local sampleWidth = tonumber(sample.GetWidth and sample:GetWidth()) or 280
     if sampleWidth <= 0 then sampleWidth = 280 end
     local opts = {
@@ -909,7 +908,7 @@ function addon:RefreshSample(force)
         tostring(opts.iconSize), tostring(opts.textSize),
         tostring(opts.layout), tostring(opts.opacity), tostring(opts.biomeColors),
         tostring(opts.showBackground), tostring(opts.showBorders),
-        tostring(scale), tostring(sampleWidth), previewKind,
+        tostring(sampleWidth), previewKind,
         table.concat(biomes, ","),
     }, "|")
     if not force and key == self._sampleKey then return end
@@ -920,13 +919,14 @@ function addon:RefreshSample(force)
         self._sampleCaption:SetText("|cff9a9a9a" .. source
             .. " — |r|cffed6b85" .. tostring(opts.layout or "Horizontal") .. "|r")
     end
-    -- Keep scaled tiles inside the same 14px side insets as SQP. The renderer
-    -- works in unscaled pixels, so reduce its available width as scale grows.
+    -- The overall HUD scale is deliberately not previewed: it scales the whole
+    -- window and is not a tile setting. Preview tiles render at their real size,
+    -- only shrinking if an unusually large icon/text combination would overflow
+    -- the banner width.
     local available = math.max(40, sampleWidth - 28)
-    local contentWidth = math.max(40, available / scale)
     local _, requiredWidth, requiredHeight = self:RenderTiles(
-        host, biomes, contentWidth, opts)
-    local previewScale = Terrain.FitPreviewScale(scale, requiredWidth, available)
+        host, biomes, available, opts)
+    local previewScale = Terrain.FitPreviewScale(1, requiredWidth, available)
     host:SetScale(previewScale)
     host:ClearAllPoints()
     host:SetPoint("TOP", sample, "TOP", 0, -26)
@@ -1345,6 +1345,9 @@ function addon:BuildOptionsPanel()
                     "Terrain Indicator diagnostics", self:DiagnosticsText())
             end,
         })
+        -- Diagnostics is a wrench action, not the framework's settings gear.
+        self._debugWrench.gear:SetTexture("Interface\\Icons\\INV_Misc_Wrench_01")
+        self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
     end
     if self.db.OnProfileChanged then
         self.db:OnProfileChanged(function()
