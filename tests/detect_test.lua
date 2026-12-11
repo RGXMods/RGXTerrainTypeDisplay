@@ -334,6 +334,10 @@ local function widget()
             return function(self, shown) self._shown = shown and true or false end
         elseif key == "SetSize" then
             return function(self, w, h) self._sizeW, self._sizeH = w, h end
+        elseif key == "SetHeight" then
+            return function(self, h) self._sizeH = h end
+        elseif key == "SetWidth" then
+            return function(self, w) self._sizeW = w end
         elseif key == "GetWidth" then
             return function(self) return self._sizeW end
         elseif key == "GetHeight" then
@@ -395,20 +399,30 @@ stubAddon:Refresh()
 check("frame height follows content rows, ignoring stale saved height",
     stubAddon._frame._sizeH == 34)
 
-stubAddon._sampleFrame = stubAddon._frame
+local sampleBanner = widget()
+sampleBanner._sizeW = 360
+sampleBanner.preview = widget()
+stubAddon._sampleFrame = sampleBanner
 stubAddon._sampleCard = nil
 stubAddon._sampleFlows = nil
 stubAddon:RefreshSample(true)
-local sampleWidthFull = stubAddon._frame._sizeW
+local sampleWidthFull = sampleBanner.preview._sizeW
+check("standard sample banner fits one horizontal tile row",
+    sampleBanner._sizeH == 70 and sampleBanner.preview._sizeH == 34)
 stubAddon.db.showText = false
 stubAddon:RefreshSample(true)
-check("sample frame shrinks dynamically for icons-only style",
-    stubAddon._frame._sizeW < sampleWidthFull and stubAddon._frame._sizeH == 34)
+check("sample tile canvas shrinks dynamically for icons-only style",
+    sampleBanner.preview._sizeW < sampleWidthFull and sampleBanner._sizeH == 70)
 stubAddon.db.showText = true
 stubAddon.db.layout = "Vertical"
 stubAddon:RefreshSample(true)
-check("sample frame grows dynamically for vertical layout",
-    stubAddon._frame._sizeH == 64)
+check("sample banner grows dynamically for vertical layout",
+    sampleBanner.preview._sizeH == 64 and sampleBanner._sizeH == 100)
+stubAddon.db.scale = 200
+stubAddon:RefreshSample(true)
+check("sample banner includes tile scale in its fitted height",
+    sampleBanner._sizeH == 164 and sampleBanner.preview._sizeW <= 170)
+stubAddon.db.scale = 100
 
 GetRealZoneText = function() return "Nowhere Land" end
 GetZoneText = function() return "Nowhere Land" end

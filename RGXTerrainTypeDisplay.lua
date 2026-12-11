@@ -813,11 +813,16 @@ function addon:RenderTiles(host, biomes, width, opts)
     return placements, requiredWidth, requiredHeight
 end
 
--- The options live sample re-renders through the same tile renderer and its
--- frame scales dynamically to the rendered tiles (no fixed-size empty box).
+-- The options sample occupies the standard panel banner used by SQP. The
+-- framework owns the banner surface and divider; only its height changes, so
+-- the existing tab/content anchors reflow without any duplicate preview card.
 function addon:RefreshSample(force)
     local sample = self._sampleFrame
     if not sample or type(self.db) ~= "table" then return end
+    local host = sample.preview or sample
+    local scale = (tonumber(self.db.scale) or 100) / 100
+    local sampleWidth = tonumber(sample.GetWidth and sample:GetWidth()) or 280
+    if sampleWidth <= 0 then sampleWidth = 280 end
     local opts = {
         showIcons = self.db.showIcons, showText = self.db.showText,
         layout = self.db.layout, opacity = self.db.opacity,
@@ -830,17 +835,40 @@ function addon:RefreshSample(force)
         tostring(opts.showIcons), tostring(opts.showText), tostring(opts.layout),
         tostring(opts.opacity), tostring(opts.biomeColors),
         tostring(opts.showBackground), tostring(opts.showBorders),
-        tostring(self.db.scale),
+        tostring(scale), tostring(sampleWidth),
     }, "|")
     if not force and key == self._sampleKey then return end
     self._sampleKey = key
-    sample:SetScale((tonumber(self.db.scale) or 100) / 100)
-    local _, requiredWidth, requiredHeight = self:RenderTiles(sample, { "forest", "wasteland" }, 280, opts)
-    sample:SetSize(math.min(280, math.max(40, requiredWidth)), math.max(34, requiredHeight))
-    if self._sampleCard then self._sampleCard:AutoHeight() end
-    if self._sampleFlows then
-        for _, flow in ipairs(self._sampleFlows) do flow:Apply() end
+
+    if self._sampleCaption then
+        self._sampleCaption:SetText("|cff9a9a9aPreview — |r|cff58be81"
+            .. tostring(opts.layout or "Horizontal") .. "|r")
     end
+    -- Keep scaled tiles inside the same 14px side insets as SQP. The renderer
+    -- works in unscaled pixels, so reduce its available width as scale grows.
+    host:SetScale(scale)
+    local contentWidth = math.max(40, (sampleWidth - 28) / scale)
+    local _, requiredWidth, requiredHeight = self:RenderTiles(
+        host, { "forest", "wasteland" }, contentWidth, opts)
+    host:ClearAllPoints()
+    host:SetPoint("TOP", sample, "TOP", 0, -26)
+    host:SetSize(requiredWidth, requiredHeight)
+    sample:SetHeight(26 + requiredHeight * scale + 10)
+end
+
+function addon:BuildPreviewSection(banner)
+    banner.preview = CreateFrame("Frame", nil, banner)
+    banner.preview:SetSize(1, 1)
+    local caption = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    caption:SetPoint("TOPLEFT", banner, "TOPLEFT", 14, -6)
+    self._sampleFrame = banner
+    self._sampleCaption = caption
+    self:RefreshSample(true)
+    -- Panel resizing changes the wrap width. Height-only changes caused by
+    -- RefreshSample itself are ignored by its unchanged-content key.
+    banner:HookScript("OnSizeChanged", function() self:RefreshSample() end)
+    banner:HookScript("OnShow", function() self:RefreshSample(true) end)
+    return banner
 end
 
 function addon:SaveFramePosition()
@@ -1096,19 +1124,10 @@ function addon:BuildGeneralTab(frame)
     })
     frameCard.flow:Add(reset)
 
-    local sampleCard = addCard(2, "Live display sample")
-    local sample = CreateFrame("Frame", nil, sampleCard.content, "BackdropTemplate")
-    sample:SetSize(280, 64)
-    self._sampleFrame = sample
-    self._sampleCard = sampleCard
-    self:RefreshSample(true)
-    sampleCard.flow:Add(sample, { fill = true })
-
-    for _, card in ipairs({ general, layoutCard, appearance, frameCard, sampleCard }) do
+    for _, card in ipairs({ general, layoutCard, appearance, frameCard }) do
         card:AutoHeight()
     end
     for _, flow in ipairs(flows) do flow:Apply() end
-    self._sampleFlows = flows
     frame:SetContentHeight(540)
 end
 
@@ -1180,6 +1199,8 @@ function addon:BuildOptionsPanel()
         height = 632,
         maxPerRow = 3,
         theme = { primary = { r, g, b } },
+        bannerHeight = 70,
+        banner = function(frame) self:BuildPreviewSection(frame) end,
         tabs = {
             { text = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
               content = function(frame) self:BuildGeneralTab(frame) end },
