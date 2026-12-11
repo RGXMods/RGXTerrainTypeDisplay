@@ -208,19 +208,32 @@ check("instance binding beats shipped place",
     eqList(resolved, "haunted") and resolveSource == "your /ttd setinstance")
 
 local iconPaths = {}
-local iconFiles = true
 for biome in pairs(Terrain.BIOMES) do
-    local path = Terrain.IconPath(biome)
-    iconPaths[path] = true
-    local file = io.open("media/icons/" .. biome .. ".tga", "rb")
-    if not file then iconFiles = false else file:close() end
+    iconPaths[Terrain.IconPath(biome)] = true
 end
 local iconPathCount = 0
 for _ in pairs(iconPaths) do iconPathCount = iconPathCount + 1 end
-check("all 10 biome icon paths are distinct", iconPathCount == 10)
-check("all 10 biome TGA files exist", iconFiles)
+check("all 10 biome icons are distinct", iconPathCount == 10)
+check("biome icons use Blizzard's in-game zone artwork",
+    Terrain.IconPath("forest") == "Interface\\Icons\\Achievement_Zone_ElwynnForest"
+    and Terrain.IconPath("desert") == "Interface\\Icons\\Achievement_Zone_Tanaris_01"
+    and Terrain.IconPath("marsh") == "Interface\\Icons\\Achievement_Zone_SwampSorrows_01"
+    and Terrain.IconPath("underground") == "Interface\\Icons\\Achievement_Dungeon_BlackrockCaverns")
 check("unknown icon has a safe fallback",
     Terrain.IconPath(nil) == "Interface\\Icons\\INV_Misc_QuestionMark")
+
+-- --- Terrain-list order and icon size -----------------------------------------
+local ordered = Terrain.OrderBiomes({ "volcanic", "city" }, "detection")
+check("detection order keeps the layered terrain sequence",
+    ordered[1] == "volcanic" and ordered[2] == "city")
+ordered = Terrain.OrderBiomes({ "volcanic", "city" }, "name")
+check("name order sorts by the displayed biome label",
+    ordered[1] == "city" and ordered[2] == "volcanic")
+local sized, _, sizedHeight = Terrain.ComputeLayout({ "forest" }, 400, {
+    showIcons = true, showText = true, iconSize = 28,
+}, function(label) return #label * 7 end)
+check("icon size grows the tile and the HUD height",
+    sized[1].height == 36 and sizedHeight == 44)
 
 -- --- Compact tile layouts -------------------------------------------------------
 local tiles, _, tileHeight = Terrain.ComputeLayout({ "forest", "wasteland" }, 400, {
@@ -449,7 +462,7 @@ check("preview banner grows dynamically for vertical layout",
 stubAddon.db.scale = 200
 stubAddon:RefreshSample(true)
 check("preview banner fits a 200% scale without clipping",
-    sampleBanner._sizeH == 212 and sampleBanner.preview._sizeW <= 180)
+    sampleBanner._sizeH == 204 and sampleBanner.preview._sizeW <= 190)
 stubAddon.db.scale = 100
 check("preview scale cap keeps tiles inside the banner",
     Terrain.FitPreviewScale(2, 178, 332) < 2

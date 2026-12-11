@@ -15,8 +15,8 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 ## HUD
 
 - **One tile per active biome**, including multi-biome zones and instances.
-- **Icons and text** by default: original 18×18 biome icons, full biome names, biome-colored text.
-- **Compact dimensions:** 26px tile height, 4px padding and spacing, approximately 11px text.
+- **Icons and text** by default: Blizzard zone artwork at 18×18, full biome names, biome-colored text.
+- **Compact dimensions:** 4px padding and spacing, 12–28px icons, 8–16px text.
 - **Top-center default position**, saved across reloads.
 - **Locked by default.** Unlock to drag and use the bottom-right resize handle; locking hides all editing chrome.
 - **Horizontal layout** wraps tiles within available width; **Vertical** uses one tile per row.
@@ -39,13 +39,14 @@ All styles use the same renderer and can be changed live:
 
 `/ttd` opens the shared RGX settings panel.
 
-- **General:** Enable indicator, Lock frame, Show icons, Show text.
-- **Layout:** Horizontal or Vertical orientation.
-- **Appearance:** Scale, Background opacity, Biome colors, Show background, Show borders.
+- **Indicator:** Enable indicator and Lock frame.
+- **Terrain list:** Show icons, Icon size, Show biome names, Text size, Tile order (detection or name).
+- **Layout:** Horizontal or Vertical orientation and overall scale.
+- **Appearance:** Biome-colored text, Tile background, Tile borders and Background opacity.
 - **Frame:** Move / Resize and Reset Defaults.
-- **Live display sample:** an inline Forest & Grassland + Wasteland preview rendered by the actual HUD tile code.
+- **Live preview:** the banner uses the actual active biome list and the same tile code, sizes and order as the HUD.
 - **Profiles:** create, switch, copy, rename, reset and delete profiles through the shared RGX profile manager. Profile changes immediately update the HUD.
-- **Debug:** the wrench immediately right of the version opens live detection diagnostics and a copyable report. It is grey when inactive and cyan while open.
+- **Debug:** the material-style gear beside the version opens live detection diagnostics and a copyable report.
 
 Reset Defaults restores display settings and frame geometry. It does not delete custom biome bindings.
 
@@ -97,7 +98,7 @@ The repository and folder retain the `RGXTerrainTypeDisplay` development identit
 - [Wowhead — Biomes Overview Guide](https://www.wowhead.com/forever/guide/biomes-overview-guide), patch 1.60.1.
 - conquestcapped's WoW Forever Area Bonuses guide.
 - wago.tools DB2 `AreaGroupMember` and `AreaTable` exports for build **1.60.1.71309**, independently transformed by `tools/generate_area_data.py` into 122 area mappings.
-- Ten original 64×64 RGBA TGA biome icons drawn by `tools/generate_icons.py`. No competitor code, generated files or artwork are included.
+- Terrain icons are Blizzard's own in-game zone achievement textures (`Interface\Icons\Achievement_Zone_*`). The addon ships no custom icon artwork and no competitor code or generated files.
 
 Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinkets. Their useful techniques — most-specific place priority, multi-biome lists, instance/map-parent identities, localized area IDs and user overrides — are implemented here in an original compact HUD. Equipment auto-swap, minimap-edge badges and trinket-menu integration are deliberately out of scope.
 
@@ -110,7 +111,7 @@ Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinket
 
 ## Development and validation
 
-- Runtime: `RGXTerrainTypeDisplay.lua` plus generated `data/areas.lua` and `media/icons/*.tga`.
+- Runtime: `RGXTerrainTypeDisplay.lua` plus generated `data/areas.lua`. Icons are client assets, not addon files.
 - Detection and layout tests: `lua5.1 tests/detect_test.lua`.
 - Syntax: `luac5.1 -p` on all Lua files.
 - Framework contract loop: `rgx_get_contract` → `rgx_generate_addon` → `rgx_validate_addon` → `rgx_audit_lua`.

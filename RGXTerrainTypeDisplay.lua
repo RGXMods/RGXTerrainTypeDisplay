@@ -439,11 +439,38 @@ function Terrain.BiomeLabel(key)
     return info and info.label or "Unknown"
 end
 
+-- Terrain uses Blizzard's own zone artwork rather than addon-drawn macro-style
+-- badges. Each path is a base-client achievement texture for a zone that
+-- represents that biome, so the icon language matches the rest of the game.
+Terrain.ICON_PATHS = {
+    forest      = "Interface\\Icons\\Achievement_Zone_ElwynnForest",
+    marsh       = "Interface\\Icons\\Achievement_Zone_SwampSorrows_01",
+    wasteland   = "Interface\\Icons\\Achievement_Zone_Badlands_01",
+    desert      = "Interface\\Icons\\Achievement_Zone_Tanaris_01",
+    snowy       = "Interface\\Icons\\Achievement_Zone_Winterspring",
+    mountain    = "Interface\\Icons\\Achievement_Zone_AlteracMountains_01",
+    haunted     = "Interface\\Icons\\Achievement_Zone_Duskwood",
+    underground = "Interface\\Icons\\Achievement_Dungeon_BlackrockCaverns",
+    volcanic    = "Interface\\Icons\\Achievement_Zone_BurningSteppes_01",
+    city        = "Interface\\Icons\\Achievement_Zone_Ironforge",
+}
+
 function Terrain.IconPath(key)
-    if not Terrain.BIOMES[key] then
-        return "Interface\\Icons\\INV_Misc_QuestionMark"
+    return Terrain.ICON_PATHS[key] or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+-- Detection order communicates layered terrain (instance first, then its
+-- region). Name order is an alternative for players who want the list stable
+-- between locations. Both the HUD and the options preview use this.
+function Terrain.OrderBiomes(list, mode)
+    local ordered = {}
+    for index, key in ipairs(list or {}) do ordered[index] = key end
+    if mode == "name" then
+        table.sort(ordered, function(a, b)
+            return string.lower(Terrain.BiomeLabel(a)) < string.lower(Terrain.BiomeLabel(b))
+        end)
     end
-    return "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\icons\\" .. key .. ".tga"
+    return ordered
 end
 
 -- Pure tile layout shared by the live HUD and the inline options sample.
@@ -457,30 +484,36 @@ function Terrain.ComputeLayout(biomes, frameWidth, opts, measure)
     if not showIcons and not showText then showIcons = true end
     local vertical = opts.layout == "Vertical"
     local top = opts.topOffset or 4
+    local iconSize = math.max(12, tonumber(opts.iconSize) or 18)
+    local tileHeight = math.max(20, iconSize + 8)
+    local stepY = tileHeight + 4
     local width = math.max(40, tonumber(frameWidth) or 260)
     local placements, maxRight = {}, 0
     local x, y, row = 4, top, 0
     for index, biome in ipairs(biomes or {}) do
         local label = Terrain.BiomeLabel(biome)
         local tileWidth = 8
-        if showIcons then tileWidth = tileWidth + 18 end
+        if showIcons then tileWidth = tileWidth + iconSize end
         if showText then
             if showIcons then tileWidth = tileWidth + 4 end
-            tileWidth = tileWidth + math.max(0, measure(label))
+            -- Safety padding: the label is anchored 4px inside both edges, and
+            -- glyph advance can round wider than GetStringWidth, which truncated
+            -- the last letters in the compact options preview.
+            tileWidth = tileWidth + math.max(0, measure(label)) + 8
         end
         tileWidth = math.ceil(tileWidth)
         if vertical then
             row = index - 1
             x = 4
-            y = top + row * 30
+            y = top + row * stepY
         elseif x > 4 and x + tileWidth > width - 4 then
             row = row + 1
             x = 4
-            y = top + row * 30
+            y = top + row * stepY
         end
         placements[index] = {
             biome = biome, x = x, y = y, row = row,
-            width = tileWidth, height = 26,
+            width = tileWidth, height = tileHeight,
             showIcons = showIcons, showText = showText,
         }
         maxRight = math.max(maxRight, x + tileWidth + 4)
@@ -489,7 +522,7 @@ function Terrain.ComputeLayout(biomes, frameWidth, opts, measure)
         end
     end
     local rows = #placements > 0 and placements[#placements].row + 1 or 0
-    local height = top + 4 + math.max(1, rows) * 26 + math.max(0, rows - 1) * 4
+    local height = top + 4 + math.max(1, rows) * tileHeight + math.max(0, rows - 1) * 4
     return placements, math.max(40, maxRight), height
 end
 
@@ -539,7 +572,10 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         enabled       = true,
         lockFrame     = true,
         showIcons     = true,
+        iconSize      = 18,
         showText      = true,
+        textSize      = 11,
+        sortOrder     = "detection",
         layout        = "Horizontal",
         scale         = 100,
         opacity       = 90,
@@ -763,13 +799,15 @@ end
 --------------------------------------------------------------------------------
 
 local ICON_SIZE = 18
-local TILE_HEIGHT = 26
-local TILE_GAP = 4
 
 function addon:RenderTiles(host, biomes, width, opts)
     opts = opts or {}
+    local iconSize = math.max(12, tonumber(opts.iconSize) or ICON_SIZE)
+    local textSize = math.max(8, tonumber(opts.textSize) or 11)
     host._tilePool = host._tilePool or {}
     host._measureText = host._measureText or host:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local font, _, flags = host._measureText:GetFont()
+    if font then host._measureText:SetFont(font, textSize, flags) end
     local placements, requiredWidth, requiredHeight = Terrain.ComputeLayout(biomes, width, opts, function(label)
         host._measureText:SetText(label)
         return host._measureText:GetStringWidth() or (#label * 7)
@@ -785,7 +823,6 @@ function addon:RenderTiles(host, biomes, width, opts)
                 edgeSize = 1,
             })
             tile._icon = tile:CreateTexture(nil, "ARTWORK")
-            tile._icon:SetSize(ICON_SIZE, ICON_SIZE)
             tile._label = tile:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             tile._label:SetJustifyH("LEFT")
             tile:SetScript("OnEnter", function(widget)
@@ -810,12 +847,15 @@ function addon:RenderTiles(host, biomes, width, opts)
 
         tile:ClearAllPoints()
         tile:SetPoint("TOPLEFT", host, "TOPLEFT", placement.x, -placement.y)
-        tile:SetSize(placement.width, TILE_HEIGHT)
+        tile:SetSize(placement.width, placement.height)
         tile._biome = placement.biome
         tile._icon:ClearAllPoints()
         tile._icon:SetPoint("LEFT", tile, "LEFT", 4, 0)
+        tile._icon:SetSize(iconSize, iconSize)
         tile._icon:SetTexture(Terrain.IconPath(placement.biome))
         tile._icon:SetShown(placement.showIcons)
+        local tileFont, _, tileFlags = tile._label:GetFont()
+        if tileFont then tile._label:SetFont(tileFont, textSize, tileFlags) end
         tile._label:ClearAllPoints()
         if placement.showIcons then
             tile._label:SetPoint("LEFT", tile._icon, "RIGHT", 4, 0)
@@ -853,6 +893,7 @@ function addon:RefreshSample(force)
     if sampleWidth <= 0 then sampleWidth = 280 end
     local opts = {
         showIcons = self.db.showIcons, showText = self.db.showText,
+        iconSize = self.db.iconSize, textSize = self.db.textSize,
         layout = self.db.layout, opacity = self.db.opacity,
         biomeColors = self.db.biomeColors,
         showBackground = self.db.showBackground,
@@ -861,10 +902,12 @@ function addon:RefreshSample(force)
     }
     local gatheredOk, gathered = pcall(self.GatherSignals, self)
     local active = gatheredOk and Terrain.Resolve(gathered.signals) or nil
+    active = active and Terrain.OrderBiomes(active, self.db.sortOrder) or nil
     local biomes, previewKind = Terrain.PreviewBiomes(active)
     local key = table.concat({
-        tostring(opts.showIcons), tostring(opts.showText), tostring(opts.layout),
-        tostring(opts.opacity), tostring(opts.biomeColors),
+        tostring(opts.showIcons), tostring(opts.showText),
+        tostring(opts.iconSize), tostring(opts.textSize),
+        tostring(opts.layout), tostring(opts.opacity), tostring(opts.biomeColors),
         tostring(opts.showBackground), tostring(opts.showBorders),
         tostring(scale), tostring(sampleWidth), previewKind,
         table.concat(biomes, ","),
@@ -1012,6 +1055,7 @@ function addon:Refresh()
 
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
+    list = Terrain.OrderBiomes(list, self.db.sortOrder)
     if #list == 0 then
         -- Unknown terrain never produces a false active-biome tile.
         frame:Hide()
@@ -1024,6 +1068,8 @@ function addon:Refresh()
     local opts = {
         showIcons = self.db.showIcons,
         showText = self.db.showText,
+        iconSize = self.db.iconSize,
+        textSize = self.db.textSize,
         layout = self.db.layout,
         opacity = self.db.opacity,
         biomeColors = self.db.biomeColors,
@@ -1059,6 +1105,8 @@ end
 function addon:ResetDisplayDefaults()
     local defaults = {
         enabled = true, lockFrame = true, showIcons = true, showText = true,
+        iconSize = 18, textSize = 11,
+        sortOrder = "detection",
         layout = "Horizontal", scale = 100, opacity = 90,
         biomeColors = true, showBackground = true, showBorders = true,
         frameWidth = 260, frameHeight = 34,
@@ -1079,18 +1127,19 @@ function addon:ResetDisplayDefaults()
     end
 end
 
-function addon:BuildGeneralTab(frame)
+function addon:CreateOptionCardBuilder(frame)
     local UI = assert(_G.RGXFramework:GetUI())
     local Drops = assert(_G.RGXFramework:GetDropdowns())
     local canvas = frame._rgxCanvas or frame
     local columns = { UI:CreateColumns(canvas, 2, { gap = 14 }) }
-    local flows = {}
+    local flows, cards = {}, {}
     for index, column in ipairs(columns) do
         flows[index] = UI:CreateFlowLayout(column, { gap = 10 })
     end
     local function addCard(column, title)
         local card = UI:CreateCard(columns[column], { title = title })
         flows[column]:Add(card, { fill = true })
+        cards[#cards + 1] = card
         return card
     end
     local function addToggle(card, key, label, default)
@@ -1101,53 +1150,60 @@ function addon:BuildGeneralTab(frame)
         card.flow:Add(widget, { fill = true })
         return widget
     end
-    local function addSlider(card, key, label, minValue, maxValue, default)
+    local function addSlider(card, key, label, minValue, maxValue, default, suffix)
         local widget = UI:CreateSlider(card.content, {
             key = key, label = label, storage = self.db,
-            min = minValue, max = maxValue, step = 1, default = default, suffix = "%",
+            min = minValue, max = maxValue, step = 1, default = default,
+            suffix = suffix or "%",
             onChange = function() self:Refresh() end,
         })
         card.flow:Add(widget, { fill = true })
         return widget
     end
+    local function addDropdown(card, key, label, items)
+        local widget = Drops:CreateNestedDropdown(card.content, {
+            label = label, width = 220,
+            value = self.db[key] or (items[1] and items[1].value),
+            items = items,
+            onChange = function(value)
+                self.db[key] = value
+                self:Refresh()
+            end,
+            triggerStyle = "retail",
+            buttonWidth = 220,
+        })
+        card.flow:Add(widget, { fill = true })
+        return widget
+    end
+    local function addNote(card, text)
+        local note = UI:CreateLabel(card.content, {
+            text = text, size = "small", color = "muted", wrap = true,
+        })
+        card.flow:Add(note, { fill = true })
+        return note
+    end
+    local function finish(height)
+        for _, card in ipairs(cards) do card:AutoHeight() end
+        for _, flow in ipairs(flows) do flow:Apply() end
+        frame:SetContentHeight(height)
+    end
+    return {
+        UI = UI, addCard = addCard, addToggle = addToggle,
+        addSlider = addSlider, addDropdown = addDropdown,
+        addNote = addNote, finish = finish,
+    }
+end
 
-    local general = addCard(1, "General")
-    addToggle(general, "enabled", "Enable indicator", true)
-    addToggle(general, "lockFrame", "Lock frame", true)
-    addToggle(general, "showIcons", "Show icons", true)
-    addToggle(general, "showText", "Show text", true)
+function addon:BuildGeneralTab(frame)
+    local B = self:CreateOptionCardBuilder(frame)
+    local UI = B.UI
 
-    local layoutCard = addCard(2, "Layout")
-    local dropdown = Drops:CreateNestedDropdown(layoutCard.content, {
-        label = "Orientation",
-        width = 220,
-        value = self.db.layout or "Horizontal",
-        items = {
-            { text = "Horizontal", value = "Horizontal" },
-            { text = "Vertical", value = "Vertical" },
-        },
-        onChange = function(value)
-            self.db.layout = value
-            self:Refresh()
-        end,
-        triggerStyle = "retail",
-        buttonWidth = 220,
-    })
-    layoutCard.flow:Add(dropdown, { fill = true })
-    local note = UI:CreateLabel(layoutCard.content, {
-        text = "Horizontal wraps tiles within the available frame width. Vertical uses one tile per row.",
-        size = "small", color = "muted", wrap = true,
-    })
-    layoutCard.flow:Add(note, { fill = true })
+    local indicator = B.addCard(1, "Indicator")
+    B.addToggle(indicator, "enabled", "Enable indicator", true)
+    B.addToggle(indicator, "lockFrame", "Lock frame", true)
+    B.addNote(indicator, "The preview above always reflects the terrain you are standing in and the settings on the Display page.")
 
-    local appearance = addCard(1, "Appearance")
-    addSlider(appearance, "scale", "Scale", 50, 200, 100)
-    addSlider(appearance, "opacity", "Background opacity", 0, 100, 90)
-    addToggle(appearance, "biomeColors", "Biome colors", true)
-    addToggle(appearance, "showBackground", "Show background", true)
-    addToggle(appearance, "showBorders", "Show borders", true)
-
-    local frameCard = addCard(2, "Frame")
+    local frameCard = B.addCard(2, "Position")
     local move = UI:CreateButton(frameCard.content, {
         text = "Move / Resize", width = 130, height = 22,
         onClick = function()
@@ -1171,12 +1227,40 @@ function addon:BuildGeneralTab(frame)
         end,
     })
     frameCard.flow:Add(reset)
+    B.addNote(frameCard, "Move / Resize closes Options, unlocks the HUD, and saves its new position when you lock it again.")
 
-    for _, card in ipairs({ general, layoutCard, appearance, frameCard }) do
-        card:AutoHeight()
-    end
-    for _, flow in ipairs(flows) do flow:Apply() end
-    frame:SetContentHeight(460)
+    B.finish(190)
+end
+
+function addon:BuildDisplayTab(frame)
+    local B = self:CreateOptionCardBuilder(frame)
+
+    local terrainList = B.addCard(1, "Terrain list")
+    B.addToggle(terrainList, "showIcons", "Show icons", true)
+    B.addSlider(terrainList, "iconSize", "Icon size", 12, 28, 18, "px")
+    B.addToggle(terrainList, "showText", "Show biome names", true)
+    B.addSlider(terrainList, "textSize", "Text size", 8, 16, 11, "px")
+    B.addDropdown(terrainList, "sortOrder", "Tile order", {
+        { text = "Detection order", value = "detection" },
+        { text = "Name (A-Z)", value = "name" },
+    })
+    B.addNote(terrainList, "Icons are Blizzard's own zone artwork. The preview above uses the live biome list and these exact size and order settings.")
+
+    local layoutCard = B.addCard(2, "Layout")
+    B.addDropdown(layoutCard, "layout", "Orientation", {
+        { text = "Horizontal", value = "Horizontal" },
+        { text = "Vertical", value = "Vertical" },
+    })
+    B.addSlider(layoutCard, "scale", "Overall scale", 50, 200, 100)
+    B.addNote(layoutCard, "Horizontal wraps tiles within the frame width; Vertical stacks one tile per row.")
+
+    local appearance = B.addCard(2, "Appearance")
+    B.addToggle(appearance, "biomeColors", "Biome-colored text", true)
+    B.addToggle(appearance, "showBackground", "Tile background", true)
+    B.addToggle(appearance, "showBorders", "Tile borders", true)
+    B.addSlider(appearance, "opacity", "Background opacity", 0, 100, 90)
+
+    B.finish(400)
 end
 
 function addon:DiagnosticsText()
@@ -1209,16 +1293,18 @@ function addon:BuildOptionsPanel()
         -- Second-wave addons share the framework RGX mark and the AQoL /
         -- Professions red pair. The lighter half is used for text and controls
         -- so the panel stays readable on the dark surface.
-        icon = "Interface\\AddOns\\RGX-Framework\\media\\logo.tga",
+        icon = "Interface\\AddOns\\RGX-Framework\\media\\round.tga",
         subtitle = "Terrain-dependent gear, visible at a glance",
         author = "DonnieDice",
         website = "|cff7289daDiscord:|r |cffffd700discord.gg/N7kdKAHVVF|r",
         width = 840,
         height = 640,
-        maxPerRow = 2,
-        -- `/ttd` opens the addon's own RGX panel; it is still listed under
-        -- AddOns, but it is not squeezed into the Blizzard Settings canvas.
-        openInSettings = false,
+        maxPerRow = 3,
+        -- The page is a Settings category, so there is no second floating
+        -- window and no addon-drawn close button: Blizzard's Options chrome
+        -- owns both, and the panel fills the category canvas.
+        openInSettings = true,
+        registerInSettings = true,
         theme = {
             primary = { 0.929, 0.420, 0.522 },
             accent = { 0.545, 0.082, 0.220 },
@@ -1228,6 +1314,8 @@ function addon:BuildOptionsPanel()
         tabs = {
             { text = "General", icon = "Interface\\Icons\\INV_Misc_Gear_08",
               content = function(frame) self:BuildGeneralTab(frame) end },
+            { text = "Display", icon = "Interface\\Icons\\INV_Misc_Map_01",
+              content = function(frame) self:BuildDisplayTab(frame) end },
             { text = "Profiles", icon = "Interface\\Icons\\Ability_Marksmanship",
               content = function(frame)
                   UI:CreateProfilesPanel(frame._rgxCanvas or frame, {
@@ -1242,7 +1330,14 @@ function addon:BuildOptionsPanel()
     })
 
     if self.panel._versionText then
-        self._debugWrench = UI:CreateConfigButton(self.panel._versionText, {
+        -- Reserve the header action slot before attaching the gear: the
+        -- framework anchors the button 6px past the version text, so moving the
+        -- text in by gear width + padding keeps the icon inside the header.
+        local version = self.panel._versionText
+        local header = version:GetParent()
+        version:ClearAllPoints()
+        version:SetPoint("RIGHT", header, "TOPRIGHT", -40, -16)
+        self._debugWrench = UI:CreateConfigButton(version, {
             width = 18, height = 18, x = 6,
             tooltip = "Copy terrain diagnostics",
             onClick = function()
@@ -1250,8 +1345,6 @@ function addon:BuildOptionsPanel()
                     "Terrain Indicator diagnostics", self:DiagnosticsText())
             end,
         })
-        self._debugWrench.gear:SetTexture("Interface\\Icons\\INV_Misc_Wrench_01")
-        self._debugWrench.gear:SetTexCoord(0, 1, 0, 1)
     end
     if self.db.OnProfileChanged then
         self.db:OnProfileChanged(function()
