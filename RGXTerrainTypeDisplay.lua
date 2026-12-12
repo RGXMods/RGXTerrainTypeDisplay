@@ -116,7 +116,7 @@ Terrain.BIOMES = {
 -- Night", "doubled during the Day", "doubled while in or on Water").
 Terrain.CONDITIONS = {
     night = { label = "Night", color = "8f9bec", icon = "Interface\\Icons\\Spell_Shadow_Shadowform" },
-    day   = { label = "Day",   color = "f2c14e", icon = "Interface\\Icons\\Spell_Holy_Sunflower" },
+    day   = { label = "Day",   color = "f2c14e", icon = "Interface\\Icons\\Spell_Holy_DivineIllumination" },
     water = { label = "Water", color = "4fb0e0", icon = "Interface\\Icons\\Ability_Druid_AquaticForm" },
 }
 Terrain.CONDITION_ORDER = { "night", "day", "water" }
@@ -583,7 +583,7 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
-        version = "1.1.0",
+        version = "1.1.1",
         notes = {
             "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
             "HUD shows Night, Day and Water conditions next to the biomes.",

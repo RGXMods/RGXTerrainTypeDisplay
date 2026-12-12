@@ -14,6 +14,10 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap fe
 
 ## Release notes
 
+### v1.1.1
+
+- Fixed the blank Day tile by using a Day icon present in the Forever client data.
+
 ### v1.1.0
 
 - Added Night, Day and Water environment tiles next to the biome tiles, driven by `RGXEnvironment` (or a direct `IsDayTime`/`IsSwimming` fallback).
