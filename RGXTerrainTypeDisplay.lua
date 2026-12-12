@@ -583,7 +583,7 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
-        version = "1.1.1",
+        version = "1.1.2",
         notes = {
             "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
             "HUD shows Night, Day and Water conditions next to the biomes.",
@@ -730,7 +730,13 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
     slash   = { "ttd", "rgxttd", handler = addonHandleSlash },
     minimap = {
         icon = "Interface\\AddOns\\RGX-Framework\\media\\round.tga",
-        tooltip = "RGX | Terrain Indicator",
+        tooltip = {
+            title = "RGX | Terrain Indicator",
+            lines = {
+                { left = "|cff58be81Left-Click|r", right = "Open options" },
+                { left = "|cff4ecdc4Drag|r", right = "Move around the minimap" },
+            },
+        },
         enabledKey = "minimapIconEnabled",
         defaultAngle = 220,
     },

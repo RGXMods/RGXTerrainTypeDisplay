@@ -14,6 +14,10 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap fe
 
 ## Release notes
 
+### v1.1.2
+
+- Added the minimap button tooltip: left-click opens options, drag moves the icon.
+
 ### v1.1.1
 
 - Fixed the blank Day tile by using a Day icon present in the Forever client data.

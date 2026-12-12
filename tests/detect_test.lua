@@ -84,6 +84,10 @@ check("contract opts captured", type(capturedOpts) == "table"
     and capturedOpts.title == "RGX | Terrain Indicator")
 check("Terrain Indicator defaults lock HUD and enable the suite minimap icon",
     type(capturedOpts.minimap) == "table"
+    and type(capturedOpts.minimap.tooltip) == "table"
+    and capturedOpts.minimap.tooltip.title == "RGX | Terrain Indicator"
+    and type(capturedOpts.minimap.tooltip.lines) == "table"
+    and #capturedOpts.minimap.tooltip.lines >= 2
     and capturedOpts.minimap.enabledKey == "minimapIconEnabled"
     and capturedOpts.db.minimapIconEnabled == true
     and capturedOpts.db.lockFrame == true and
