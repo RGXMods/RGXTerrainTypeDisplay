@@ -111,6 +111,16 @@ Terrain.BIOMES = {
     city        = { label = "Stronghold & City",    color = "ffd700" },
 }
 
+-- Environment conditions (time of day, water). These are not biomes: they can
+-- overlap any biome, and Forever item bonuses key to them directly ("double at
+-- Night", "doubled during the Day", "doubled while in or on Water").
+Terrain.CONDITIONS = {
+    night = { label = "Night", color = "8f9bec", icon = "Interface\\Icons\\Spell_Shadow_Shadowform" },
+    day   = { label = "Day",   color = "f2c14e", icon = "Interface\\Icons\\Spell_Holy_Sunflower" },
+    water = { label = "Water", color = "4fb0e0", icon = "Interface\\Icons\\Ability_Druid_AquaticForm" },
+}
+Terrain.CONDITION_ORDER = { "night", "day", "water" }
+
 -- Accepted spellings -> canonical key. Covers the naming drift between the
 -- Wowhead guide, conquestcapped and the other Forever biome addons, plus the
 -- plain-language words players naturally type (/ttd set sand, /ttd set ice).
@@ -474,7 +484,7 @@ function Terrain.Resolve(signals)
 end
 
 function Terrain.BiomeColor(key)
-    local info = Terrain.BIOMES[key]
+    local info = Terrain.BIOMES[key] or Terrain.CONDITIONS[key]
     if not info then return 0.5, 0.5, 0.5 end
     local hex = info.color
     return tonumber(string.sub(hex, 1, 2), 16) / 255,
@@ -483,7 +493,7 @@ function Terrain.BiomeColor(key)
 end
 
 function Terrain.BiomeLabel(key)
-    local info = Terrain.BIOMES[key]
+    local info = Terrain.BIOMES[key] or Terrain.CONDITIONS[key]
     return info and info.label or "Unknown"
 end
 
@@ -504,7 +514,55 @@ Terrain.ICON_PATHS = {
 }
 
 function Terrain.IconPath(key)
+    local condition = Terrain.CONDITIONS[key]
+    if condition then return condition.icon end
     return Terrain.ICON_PATHS[key] or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+-- Environment signals. The framework module owns the shared detection; the
+-- direct API fallback keeps TI working on a framework without it.
+function Terrain.DetectEnvironment()
+    local active = {}
+    local framework = _G.RGXFramework
+    local environment = framework and type(framework.GetEnvironment) == "function"
+        and framework:GetEnvironment() or nil
+    if environment and type(environment.GetActive) == "function" then
+        for _, key in ipairs(environment:GetActive()) do active[key] = true end
+        return active
+    end
+    local isDay = nil
+    if type(C_DateAndTime) == "table" and type(C_DateAndTime.IsDayTime) == "function" then
+        local ok, value = pcall(C_DateAndTime.IsDayTime)
+        if ok and type(value) == "boolean" then isDay = value end
+    end
+    if isDay == nil and type(GetGameTime) == "function" then
+        local ok, hour = pcall(GetGameTime)
+        if ok and type(hour) == "number" then isDay = hour >= 6 and hour < 18 end
+    end
+    if isDay == true then active.day = true elseif isDay == false then active.night = true end
+    if type(IsSwimming) == "function" then
+        local ok, swimming = pcall(IsSwimming)
+        if ok and swimming then active.water = true end
+    end
+    if not active.water and type(IsSubmerged) == "function" then
+        local ok, submerged = pcall(IsSubmerged)
+        if ok and submerged then active.water = true end
+    end
+    return active
+end
+
+-- Active conditions the player asked to see, in stable order.
+function Terrain.EnvironmentConditions(active, db)
+    db = db or {}
+    if db.showEnvironment == false then return {} end
+    local list = {}
+    for _, key in ipairs(Terrain.CONDITION_ORDER) do
+        local toggle = "env" .. key:sub(1, 1):upper() .. key:sub(2)
+        if active and active[key] and db[toggle] ~= false then
+            list[#list + 1] = key
+        end
+    end
+    return list
 end
 
 -- Detection order communicates layered terrain (instance first, then its
@@ -524,6 +582,15 @@ end
 -- Debug is modular: the master switch gates all output, and each scope can be
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
+    {
+        version = "1.1.0",
+        notes = {
+            "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
+            "HUD shows Night, Day and Water conditions next to the biomes.",
+            "New Conditions options switch the environment tiles individually.",
+            "Uses RGXEnvironment when available, with direct API fallback.",
+        },
+    },
     {
         version = "1.0.2",
         notes = {
@@ -661,7 +728,12 @@ end
 local addon = RGXAddon "RGXTerrainTypeDisplay" {
     brand   = "ED6B85",
     slash   = { "ttd", "rgxttd", handler = addonHandleSlash },
-    minimap = false,
+    minimap = {
+        icon = "Interface\\AddOns\\RGX-Framework\\media\\round.tga",
+        tooltip = "RGX | Terrain Indicator",
+        enabledKey = "minimapIconEnabled",
+        defaultAngle = 220,
+    },
     title   = "RGX | Terrain Indicator",
 
     db = {
@@ -676,11 +748,16 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         scale         = 100,
         opacity       = 90,
         biomeColors   = true,
+        showEnvironment = true,
+        envNight      = true,
+        envDay        = true,
+        envWater      = true,
         showBackground = true,
         showBorders   = true,
         frameWidth     = 260,
         frameHeight    = 34,
         showWelcomeMessage = true,
+        minimapIconEnabled = true,
         debugMode     = false,
     },
 
@@ -691,6 +768,13 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
     onInit = function(self)
         self.Terrain = Terrain
         self:EnsureDebugDefaults()
+        -- The framework creates the minimap button after this hook; apply the
+        -- saved preference on the next tick instead of waiting for a refresh.
+        RGX:After(0, function()
+            if self.minimapButton and self.minimapButton.SetVisible then
+                self.minimapButton:SetVisible(self.db.minimapIconEnabled ~= false)
+            end
+        end)
         self._customZones = {}
         if type(self.db) == "table" then
             local saved = self.db.customZones
@@ -1023,12 +1107,19 @@ function addon:RefreshSample(force)
     local gatheredOk, gathered = pcall(self.GatherSignals, self)
     local active = gatheredOk and Terrain.Resolve(gathered.signals) or nil
     active = active and Terrain.OrderBiomes(active, self.db.sortOrder) or nil
+    if active then
+        for _, condition in ipairs(Terrain.EnvironmentConditions(Terrain.DetectEnvironment(), self.db)) do
+            active[#active + 1] = condition
+        end
+    end
     local biomes, previewKind = Terrain.PreviewBiomes(active)
     local key = table.concat({
         tostring(opts.showIcons), tostring(opts.showText),
         tostring(opts.iconSize), tostring(opts.textSize),
         tostring(opts.layout), tostring(opts.opacity), tostring(opts.biomeColors),
         tostring(opts.showBackground), tostring(opts.showBorders),
+        tostring(self.db.showEnvironment), tostring(self.db.envNight),
+        tostring(self.db.envDay), tostring(self.db.envWater),
         tostring(sampleWidth), previewKind,
         table.concat(biomes, ","),
     }, "|")
@@ -1222,13 +1313,17 @@ function addon:Refresh()
     local gathered = self:GatherSignals()
     local list, source = Terrain.Resolve(gathered.signals)
     list = Terrain.OrderBiomes(list, self.db.sortOrder)
+    for _, condition in ipairs(Terrain.EnvironmentConditions(Terrain.DetectEnvironment(), self.db)) do
+        list[#list + 1] = condition
+    end
     local signature = table.concat(list, ",") .. "|" .. tostring(source)
     if signature ~= self._debugSignature then
         self._debugSignature = signature
         self:DebugLog("detection", "biomes=" .. table.concat(list, ", ") .. " source=" .. tostring(source))
     end
     if #list == 0 then
-        -- Unknown terrain never produces a false active-biome tile.
+        -- Unknown terrain never produces a false active-biome tile; a known
+        -- environment condition (night/day/water) still shows on its own.
         frame:Hide()
         self._lastReport, self._lastList, self._lastSource = gathered, list, source
         return
@@ -1437,6 +1532,19 @@ function addon:BuildGeneralTab(frame)
     B.addToggle(indicator, "enabled", "Enable indicator", true)
     B.addNote(indicator, "The HUD hides when no biome is known. Use Display to change its appearance.")
 
+    local minimap = B.addCard(1, "Minimap")
+    local minimapSwitch = UI:CreateSwitch(minimap.content, {
+        key = "minimapIconEnabled", label = "Show minimap icon",
+        storage = self.db, default = true,
+        onChange = function(value)
+            if self.minimapButton and self.minimapButton.SetVisible then
+                self.minimapButton:SetVisible(value ~= false)
+            end
+        end,
+    })
+    minimap.flow:Add(minimapSwitch, { fill = true })
+    B.addNote(minimap, "Left-click opens options. Drag to move around the minimap; Ctrl+right-click hides it.")
+
     local chat = B.addCard(1, "Chat")
     local welcome = UI:CreateSwitch(chat.content, {
         key = "showWelcomeMessage", label = "Show welcome message",
@@ -1479,7 +1587,7 @@ function addon:BuildGeneralTab(frame)
     frameCard.flow:Add(reset, { fill = true })
     B.addNote(frameCard, "Ctrl+left-drag moves the HUD while locked. Unlock to scale from the corner. Alt+left-click opens Options.")
 
-    B.finish(230)
+    B.finish(340)
 end
 
 function addon:BuildDisplayTab(frame)
@@ -1516,6 +1624,23 @@ function addon:BuildDisplayTab(frame)
     B.addNote(tiles, "The preview above uses the live biome list and these exact settings. Overall scale is not previewed.")
 
     B.finish(400)
+end
+
+function addon:BuildConditionsTab(frame)
+    local B = self:CreateOptionCardBuilder(frame)
+
+    local environment = B.addCard(1, "Environment")
+    B.addToggle(environment, "showEnvironment", "Show environment", true)
+    B.addToggle(environment, "envNight", "Night", true)
+    B.addToggle(environment, "envDay", "Day", true)
+    B.addToggle(environment, "envWater", "In or on water", true)
+    B.addNote(environment, "Separate from biomes. Forever gear often doubles a bonus at night, during the day, or in water.")
+
+    local about = B.addCard(2, "Conditional bonuses")
+    B.addNote(about, "Conditional gear bonuses use the same tags: forest and grassland, marsh and swamp, desert, wasteland, haunted, volcanic, mountainous, snowy, cavern and underground, city, night, day, and water.")
+    B.addNote(about, "Biome tiles come from the world map data. Night, day and water come from the environment detection above.")
+
+    B.finish(300)
 end
 
 function addon:DiagnosticsText()
@@ -1694,7 +1819,7 @@ function addon:BuildOptionsPanel()
         website = "|cff7289daDiscord:|r |cffffd700discord.gg/N7kdKAHVVF|r",
         width = 840,
         height = 640,
-        maxPerRow = 3,
+        maxPerRow = 4,
         -- The page is a Settings category, so there is no second floating
         -- window and no addon-drawn close button: Blizzard's Options chrome
         -- owns both, and the panel fills the category canvas.
@@ -1718,6 +1843,8 @@ function addon:BuildOptionsPanel()
               content = function(frame) self:BuildGeneralTab(frame) end },
             { text = "Display", icon = "Interface\\Icons\\INV_Misc_Map_01",
               content = function(frame) self:BuildDisplayTab(frame) end },
+            { text = "Conditions", icon = "Interface\\Icons\\Spell_Nature_WispSull", 
+              content = function(frame) self:BuildConditionsTab(frame) end },
             { text = "Profiles", icon = "Interface\\Icons\\Ability_Marksmanship",
               content = function(frame)
                   UI:CreateProfilesPanel(frame._rgxCanvas or frame, {

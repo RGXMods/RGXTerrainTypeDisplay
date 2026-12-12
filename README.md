@@ -4,7 +4,7 @@
 
 Forever items and trinkets can gain power in particular biomes, but the game does not show which biome you are currently standing in. Terrain Indicator places one small buff-style tile on screen per active biome. Each tile identifies the terrain and confirms that terrain-dependent equipment bonuses keyed to it are eligible there.
 
-There are no notifications, minimap buttons, zone-title banners, equipment lists, or gear-swap features. The HUD is the whole product.
+There are no notifications, zone-title banners, equipment lists, or gear-swap features. A standard suite minimap button opens options; the HUD is the whole product.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -13,6 +13,12 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 ```
 
 ## Release notes
+
+### v1.1.0
+
+- Added Night, Day and Water environment tiles next to the biome tiles, driven by `RGXEnvironment` (or a direct `IsDayTime`/`IsSwimming` fallback).
+- Added a Conditions tab to switch the environment tiles individually.
+- Added the suite minimap icon with a **Show minimap icon** option in General.
 
 ### v1.0.2
 

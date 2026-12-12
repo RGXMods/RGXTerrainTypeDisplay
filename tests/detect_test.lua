@@ -82,8 +82,11 @@ chunk("RGXTerrainTypeDisplay", namespace)
 check("contract opts captured", type(capturedOpts) == "table"
     and capturedOpts.brand == "ED6B85"
     and capturedOpts.title == "RGX | Terrain Indicator")
-check("Terrain Indicator defaults lock HUD and disable minimap",
-    capturedOpts.minimap == false and capturedOpts.db.lockFrame == true and
+check("Terrain Indicator defaults lock HUD and enable the suite minimap icon",
+    type(capturedOpts.minimap) == "table"
+    and capturedOpts.minimap.enabledKey == "minimapIconEnabled"
+    and capturedOpts.db.minimapIconEnabled == true
+    and capturedOpts.db.lockFrame == true and
     capturedOpts.db.showIcons == true and capturedOpts.db.showText == true and
     capturedOpts.db.layout == "Horizontal" and capturedOpts.db.opacity == 90)
 local Terrain = stubAddon.Terrain
@@ -611,6 +614,39 @@ check("preview scale cap keeps tiles inside the banner",
     Terrain.FitPreviewScale(2, 178, 332) < 2
     and Terrain.FitPreviewScale(1, 178, 332) == 1
     and Terrain.FitPreviewScale(2, 100, 332) == 2)
+
+-- --- Environment conditions (night / day / water) ---------------------------
+check("condition labels and icons resolve",
+    Terrain.BiomeLabel("night") == "Night"
+    and Terrain.BiomeLabel("water") == "Water"
+    and Terrain.IconPath("water"):find("Ability_Druid_AquaticForm", 1, true) ~= nil)
+
+local conditionList = Terrain.EnvironmentConditions({ night = true, water = true }, {})
+check("active conditions keep CONDITIONS order",
+    #conditionList == 2 and conditionList[1] == "night" and conditionList[2] == "water")
+check("environment master switch hides every condition",
+    #Terrain.EnvironmentConditions({ night = true }, { showEnvironment = false }) == 0)
+check("a disabled condition is skipped",
+    #Terrain.EnvironmentConditions({ night = true }, { envNight = false }) == 0)
+
+local previousCalendar, previousSwimming = C_DateAndTime, IsSwimming
+C_DateAndTime = { IsDayTime = function() return true end }
+IsSwimming = function() return false end
+local detected = Terrain.DetectEnvironment()
+check("fallback detection reads day and dry land", detected.day == true and detected.night == nil
+    and detected.water == nil)
+C_DateAndTime.IsDayTime = function() return false end
+IsSwimming = function() return true end
+detected = Terrain.DetectEnvironment()
+check("fallback detection reads night and water", detected.night == true and detected.day == nil
+    and detected.water == true)
+C_DateAndTime, IsSwimming = previousCalendar, previousSwimming
+
+local conditionPlacements = Terrain.ComputeLayout({ "forest", "night", "water" }, 320,
+    { showIcons = true, showText = true, iconSize = 18, textSize = 11 })
+check("condition tiles share the biome tile layout",
+    #conditionPlacements == 3 and conditionPlacements[2].biome == "night"
+    and conditionPlacements[3].biome == "water")
 
 GetRealZoneText = function() return "Nowhere Land" end
 GetZoneText = function() return "Nowhere Land" end
