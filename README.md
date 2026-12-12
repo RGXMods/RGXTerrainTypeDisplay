@@ -14,6 +14,10 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 
 ## Release notes
 
+### v1.0.2
+
+- The in-game title now renders "Terrain Indicator" in white; the pink T and I initials are gone.
+
 ### v1.0.1
 
 - Restored the pink T and I initials in the in-game addon title.
