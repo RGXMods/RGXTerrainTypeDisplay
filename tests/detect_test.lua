@@ -259,9 +259,12 @@ toc:close()
 check("changelog ships notes for the current TOC version",
     tocVersion ~= nil and Terrain.CHANGELOG[1] and Terrain.CHANGELOG[1].version == tocVersion
     and #Terrain.CHANGELOG[1].notes > 0)
-check("changelog retains the original release notes",
-    Terrain.CHANGELOG[2] and Terrain.CHANGELOG[2].version == "1.0.0"
-    and #Terrain.CHANGELOG[2].notes > 0)
+check("changelog retains the original release notes", (function()
+    for _, entry in ipairs(Terrain.CHANGELOG) do
+        if entry.version == "1.0.0" then return #entry.notes > 0 end
+    end
+    return false
+end)())
 
 -- --- Terrain-list order and icon size -----------------------------------------
 local ordered = Terrain.OrderBiomes({ "volcanic", "city" }, "detection")
