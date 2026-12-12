@@ -14,6 +14,11 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 
 ## Release notes
 
+### v1.1.0
+
+- Added Night, Day and Water environment tiles next to the biome tiles, driven by `RGXEnvironment` (or a direct `IsDayTime`/`IsSwimming` fallback).
+- Added a Conditions card to switch the environment tiles individually.
+
 ### v1.0.2
 
 - The in-game title now renders "Terrain Indicator" in white; the pink T and I initials are gone.

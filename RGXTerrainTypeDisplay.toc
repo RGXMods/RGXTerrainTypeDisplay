@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Version: 1.0.2
+## Version: 1.1.0
 ## Title: |cff8b1538RGX|r |cffffffff|| Terrain Indicator|r
 ## Notes: Compact buff-style indicator of your active WoW Forever biomes and terrain-dependent gear eligibility. |n|r  |cff58be81/ttd -|r Open options panel
 ## Author: DonnieDice
