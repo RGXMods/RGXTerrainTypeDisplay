@@ -14,6 +14,10 @@ There are no notifications, minimap buttons, zone-title banners, equipment lists
 
 ## Release notes
 
+### v1.0.1
+
+- Restored the pink T and I initials in the in-game addon title.
+
 ### v1.0.0
 
 - Added a compact, locked-by-default HUD for WoW Forever biomes and terrain-dependent gear eligibility.
