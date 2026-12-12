@@ -525,6 +525,12 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
+        version = "1.0.1",
+        notes = {
+            "Restored the pink T and I initials in the in-game addon title.",
+        },
+    },
+    {
         version = "1.0.0",
         notes = {
             "Compact Forever HUD with Blizzard zone icons and live biome detection.",
