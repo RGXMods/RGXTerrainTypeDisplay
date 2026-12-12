@@ -82,8 +82,11 @@ chunk("RGXTerrainTypeDisplay", namespace)
 check("contract opts captured", type(capturedOpts) == "table"
     and capturedOpts.brand == "ED6B85"
     and capturedOpts.title == "RGX | Terrain Indicator")
-check("Terrain Indicator defaults lock HUD and disable minimap",
-    capturedOpts.minimap == false and capturedOpts.db.lockFrame == true and
+check("Terrain Indicator defaults lock HUD and enable the suite minimap icon",
+    type(capturedOpts.minimap) == "table"
+    and capturedOpts.minimap.enabledKey == "minimapIconEnabled"
+    and capturedOpts.db.minimapIconEnabled == true
+    and capturedOpts.db.lockFrame == true and
     capturedOpts.db.showIcons == true and capturedOpts.db.showText == true and
     capturedOpts.db.layout == "Horizontal" and capturedOpts.db.opacity == 90)
 local Terrain = stubAddon.Terrain

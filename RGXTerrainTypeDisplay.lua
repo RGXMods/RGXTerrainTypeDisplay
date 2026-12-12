@@ -585,6 +585,7 @@ Terrain.CHANGELOG = {
     {
         version = "1.1.0",
         notes = {
+            "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
             "HUD shows Night, Day and Water conditions next to the biomes.",
             "New Conditions options switch the environment tiles individually.",
             "Uses RGXEnvironment when available, with direct API fallback.",
@@ -727,7 +728,12 @@ end
 local addon = RGXAddon "RGXTerrainTypeDisplay" {
     brand   = "ED6B85",
     slash   = { "ttd", "rgxttd", handler = addonHandleSlash },
-    minimap = false,
+    minimap = {
+        icon = "Interface\\AddOns\\RGX-Framework\\media\\round.tga",
+        tooltip = "RGX | Terrain Indicator",
+        enabledKey = "minimapIconEnabled",
+        defaultAngle = 220,
+    },
     title   = "RGX | Terrain Indicator",
 
     db = {
@@ -751,6 +757,7 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
         frameWidth     = 260,
         frameHeight    = 34,
         showWelcomeMessage = true,
+        minimapIconEnabled = true,
         debugMode     = false,
     },
 
@@ -761,6 +768,13 @@ local addon = RGXAddon "RGXTerrainTypeDisplay" {
     onInit = function(self)
         self.Terrain = Terrain
         self:EnsureDebugDefaults()
+        -- The framework creates the minimap button after this hook; apply the
+        -- saved preference on the next tick instead of waiting for a refresh.
+        RGX:After(0, function()
+            if self.minimapButton and self.minimapButton.SetVisible then
+                self.minimapButton:SetVisible(self.db.minimapIconEnabled ~= false)
+            end
+        end)
         self._customZones = {}
         if type(self.db) == "table" then
             local saved = self.db.customZones
@@ -1518,6 +1532,19 @@ function addon:BuildGeneralTab(frame)
     B.addToggle(indicator, "enabled", "Enable indicator", true)
     B.addNote(indicator, "The HUD hides when no biome is known. Use Display to change its appearance.")
 
+    local minimap = B.addCard(1, "Minimap")
+    local minimapSwitch = UI:CreateSwitch(minimap.content, {
+        key = "minimapIconEnabled", label = "Show minimap icon",
+        storage = self.db, default = true,
+        onChange = function(value)
+            if self.minimapButton and self.minimapButton.SetVisible then
+                self.minimapButton:SetVisible(value ~= false)
+            end
+        end,
+    })
+    minimap.flow:Add(minimapSwitch, { fill = true })
+    B.addNote(minimap, "Left-click opens options. Drag to move around the minimap; Ctrl+right-click hides it.")
+
     local chat = B.addCard(1, "Chat")
     local welcome = UI:CreateSwitch(chat.content, {
         key = "showWelcomeMessage", label = "Show welcome message",
@@ -1560,7 +1587,7 @@ function addon:BuildGeneralTab(frame)
     frameCard.flow:Add(reset, { fill = true })
     B.addNote(frameCard, "Ctrl+left-drag moves the HUD while locked. Unlock to scale from the corner. Alt+left-click opens Options.")
 
-    B.finish(230)
+    B.finish(340)
 end
 
 function addon:BuildDisplayTab(frame)
