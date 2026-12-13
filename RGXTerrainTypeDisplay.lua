@@ -583,6 +583,12 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
+        version = "1.1.4",
+        notes = {
+            "The AddOns list and panel icon use the square RGX mark; round art stays on the minimap button and chat icon.",
+        },
+    },
+    {
         version = "1.1.3",
         notes = {
             "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
@@ -1819,7 +1825,7 @@ function addon:BuildOptionsPanel()
         -- Second-wave addons share the framework RGX mark and the AQoL /
         -- Professions red pair. The lighter half is used for text and controls
         -- so the panel stays readable on the dark surface.
-        icon = "Interface\\AddOns\\RGX-Framework\\media\\round.tga",
+        icon = "Interface\\AddOns\\RGX-Framework\\media\\square.tga",
         subtitle = "Terrain-dependent gear, visible at a glance",
         author = "DonnieDice",
         website = "|cff7289daDiscord:|r |cffffd700discord.gg/N7kdKAHVVF|r",
