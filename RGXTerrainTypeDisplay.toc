@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Version: 1.1.4
+## Version: 1.1.5
 ## Title: |cff8b1538RGX|r |cffffffff|| Terrain Indicator|r
 ## Notes: Compact buff-style indicator of your active WoW Forever biomes and terrain-dependent gear eligibility. |n|r  |cff58be81/ttd -|r Open options panel
 ## Author: DonnieDice
@@ -11,7 +11,7 @@
 ## SavedVariables: RGXTerrainTypeDisplayDB
 ## X-Curse-Project-ID: 1866970
 ## X-Wago-ID: n6VYbnNd
-## IconTexture: Interface\AddOns\RGX-Framework\media\square.tga
+## IconTexture: Interface\AddOns\RGX-Framework\media\logo.tga
 
 data/areas.lua
 RGXTerrainTypeDisplay.lua

@@ -14,9 +14,13 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap fe
 
 ## Release notes
 
+### v1.1.5
+
+- The AddOns list uses the shared framework mark and the panel header uses the square mark. Round art stays on the minimap button and chat icon.
+
 ### v1.1.4
 
-- The AddOns list and panel icon use the square RGX mark instead of the round minimap art.
+- Replaced the round minimap art on the AddOns list and panel icon.
 
 ### v1.1.3
 
