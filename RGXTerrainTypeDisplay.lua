@@ -583,9 +583,15 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
+        version = "1.1.5",
+        notes = {
+            "The AddOns list uses the shared framework mark; the options panel header uses the square mark. Round art stays on the minimap button and chat icon.",
+        },
+    },
+    {
         version = "1.1.4",
         notes = {
-            "The AddOns list and panel icon use the square RGX mark; round art stays on the minimap button and chat icon.",
+            "Replaced the round minimap art on the AddOns list and panel icon.",
         },
     },
     {
