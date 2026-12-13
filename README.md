@@ -14,6 +14,10 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap fe
 
 ## Release notes
 
+### v1.1.4
+
+- The AddOns list and panel icon use the square RGX mark instead of the round minimap art.
+
 ### v1.1.3
 
 - Reduced the options preview banner height; the sample tiles scale to fit without dead space.
