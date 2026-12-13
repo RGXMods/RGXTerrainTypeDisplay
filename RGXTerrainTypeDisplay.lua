@@ -44,7 +44,7 @@ local DISPLAY_TITLE = RGX_LABEL
 local CHAT_PREFIX = CHAT_ICON .. " - |cffffffff[|r" .. RGX_LABEL .. "|cffffffff]|r"
     .. " |cffffffff|| Terrain Indicator|r"
 local DEBUG_ICON = "Interface\\AddOns\\RGXTerrainTypeDisplay\\media\\debug-bug.tga"
-local PREVIEW_BANNER_HEIGHT = 100
+local PREVIEW_BANNER_HEIGHT = 80
 
 local DISPLAY_STYLE = {
     showIcons = true, iconSize = 18, showText = true, textSize = 11,
@@ -583,7 +583,7 @@ end
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
     {
-        version = "1.1.2",
+        version = "1.1.3",
         notes = {
             "Minimap icon with a Show minimap icon option, matching the rest of the suite.",
             "HUD shows Night, Day and Water conditions next to the biomes.",
@@ -1143,7 +1143,7 @@ function addon:RefreshSample(force)
     local available = math.max(40, sampleWidth - 28)
     local _, requiredWidth, requiredHeight = self:RenderTiles(
         host, biomes, available, opts)
-    local topInset, bottomInset = 26, 10
+    local topInset, bottomInset = 22, 8
     local availableHeight = PREVIEW_BANNER_HEIGHT - topInset - bottomInset
     local previewScale = math.min(Terrain.FitPreviewScale(1, requiredWidth, available),
         availableHeight / requiredHeight)

@@ -588,7 +588,7 @@ stubAddon.HandleSlash = handleSlash
 
 local sampleBanner = widget()
 sampleBanner._sizeW = 360
-sampleBanner._sizeH = 100
+sampleBanner._sizeH = 80
 sampleBanner.preview = widget()
 stubAddon._sampleFrame = sampleBanner
 stubAddon._sampleCard = nil
@@ -596,22 +596,22 @@ stubAddon._sampleFlows = nil
 stubAddon:RefreshSample(true)
 local sampleWidthFull = sampleBanner.preview._sizeW
 check("preview renders the detected Blackrock biomes",
-    sampleBanner.preview._sizeH == 64 and sampleBanner._sizeH == 100)
+    sampleBanner.preview._sizeH == 64 and sampleBanner._sizeH == 80)
 stubAddon.db.showText = false
 stubAddon:RefreshSample(true)
 check("preview canvas shrinks dynamically for icons-only style",
     sampleBanner.preview._sizeW < sampleWidthFull
-    and sampleBanner.preview._sizeH == 34 and sampleBanner._sizeH == 100)
+    and sampleBanner.preview._sizeH == 34 and sampleBanner._sizeH == 80)
 stubAddon.db.showText = true
 stubAddon.db.layout = "Vertical"
 stubAddon:RefreshSample(true)
 check("vertical tiles fit while the banner holds the tabs at the same height",
-    sampleBanner._sizeH == 100 and sampleBanner.preview._sizeH == 94
-    and math.abs(sampleBanner.preview:GetScale() * 94 - 64) < 0.01)
+    sampleBanner._sizeH == 80 and sampleBanner.preview._sizeH == 94
+    and math.abs(sampleBanner.preview:GetScale() * 94 - 50) < 0.01)
 stubAddon.db.scale = 200
 stubAddon:RefreshSample(true)
 check("overall HUD scale does not resize the preview",
-    sampleBanner._sizeH == 100 and sampleBanner.preview._sizeH == 94
+    sampleBanner._sizeH == 80 and sampleBanner.preview._sizeH == 94
     and sampleBanner.preview._sizeW <= 190)
 stubAddon.db.scale = 100
 check("preview scale cap keeps tiles inside the banner",
