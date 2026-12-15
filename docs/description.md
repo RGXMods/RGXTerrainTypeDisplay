@@ -1,25 +1,27 @@
-# RGX | Terrain Indicator
+# RGX | Terrain Indicator — WoW Forever Biome Tracker & HUD
 
-**See the biome you are standing in — and whether your gear is getting the bonus.**
+**Track every WoW Forever biome, Day/Night/Water condition, and biome-synergy trinket or gear bonus in one compact HUD.**
 
-Terrain Indicator puts a compact, buff-style tile on screen for every active Forever biome, so you never have to guess whether this is Forest, Wasteland, Desert, or something else. Each tile confirms the terrain and that terrain-dependent equipment bonuses keyed to it are eligible there.
+RGX | Terrain Indicator is a lightweight World of Warcraft Forever biome indicator and area-bonus HUD. It puts a clean, buff-style tile on screen for every active zone, subzone, dungeon, and raid biome—covering **Forest & Grassland**, **Marsh & Swamp**, **Wasteland**, **Desert**, **Snowy**, **Mountainous**, **Haunted**, **Cavern & Underground**, **Volcanic**, and **Stronghold & City**—so you always know when terrain-dependent trinkets, rings, cloaks, and gear bonuses are eligible.
 
 > The Kiwi says: "Stand in the right dirt. Bwwiiiee."
 
 ## Why players install it
 
-- **Know the biome at a glance** — one tile per active terrain, including multi-biome zones and instances.
-- **Know your gear is live** — each tile maps to the terrain-dependent equipment bonuses that work there.
-- **Quiet by design** — no banners, notifications, or gear-swap gimmicks. Just the HUD.
-- **Fits your UI** — 50–200% scale, horizontal or vertical layout, adjustable opacity, 12 presets, and profiles.
+- **Know your active biome at a glance** — one tile per active biome across open-world zones, subzones, and multi-biome dungeons or raids.
+- **Verify biome & area bonuses** — each tile confirms when terrain-dependent trinkets and equipment effects keyed to that biome are live.
+- **Day, Night, and Water conditions** — optional environment tiles track time-of-day and swimming gear bonuses alongside your current biome.
+- **Quiet by design** — no banners, spam notifications, or forced gear-swap gimmicks. Just a crisp biome HUD.
+- **Fits your UI** — 50–200% scale, horizontal or vertical layout, adjustable opacity, 12 display presets, and saved profiles.
 
 ## What you get
 
-- **Biome tiles** with Blizzard zone artwork, full names, and biome-colored text.
+- **All 10 Forever biomes** with Blizzard zone artwork, full localized names, and biome-colored labels.
 - **Environment tiles** for Night, Day, and Water alongside the biome tiles.
-- **Locked-by-default HUD** with Ctrl+left-drag to move; Alt+left-click opens options.
+- **Custom biome overrides** (`/ttd set`, `/ttd setmap`, `/ttd setinstance`, `/ttd setzone`) and `/ttd debug` for custom dungeon wings or subzones.
+- **Locked-by-default HUD** with Ctrl+left-drag to move and Alt+left-click to open options.
 - **Live previews** and per-tile display presets in the settings panel.
-- **A suite minimap button** with a Show minimap icon option.
+- **A suite minimap button** with a Show minimap icon toggle.
 
 ## Works with your setup
 

@@ -1,10 +1,10 @@
-# RGX | Terrain Indicator
+# RGX | Terrain Indicator — WoW Forever Biome Tracker & HUD
 
-**A compact, persistent terrain-buff indicator for World of Warcraft Forever.** Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the Forever client (Interface 16001).
+**A compact, persistent WoW Forever biome indicator and terrain-buff HUD.** Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the Forever client (Interface 16001).
 
-Forever items and trinkets can gain power in particular biomes, but the game does not show which biome you are currently standing in. Terrain Indicator places one small buff-style tile on screen per active biome. Each tile identifies the terrain and confirms that terrain-dependent equipment bonuses keyed to it are eligible there.
+World of Warcraft Forever items, trinkets, rings, and cloaks gain amplified area bonuses in matching biomes and Day/Night/Water conditions, but the game does not show which biome you are currently standing in. **RGX | Terrain Indicator** works as a lightweight biome tracker that places one small buff-style tile on screen per active zone, subzone, dungeon, or raid biome (plus optional Day, Night, and Water tiles). Each tile identifies the biome and confirms that biome-synergy gear and trinket bonuses keyed to it are eligible there.
 
-There are no notifications, zone-title banners, equipment lists, or gear-swap features. A standard suite minimap button opens options; the HUD is the whole product.
+There are no notifications, zone-title banners, equipment lists, or gear-swap gimmicks. A standard suite minimap button opens options; the biome HUD is the whole product.
 
 ```
 ┌──────────────────────────────────────────────┐
