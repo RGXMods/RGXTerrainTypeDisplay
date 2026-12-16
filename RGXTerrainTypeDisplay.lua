@@ -582,6 +582,7 @@ end
 -- Debug is modular: the master switch gates all output, and each scope can be
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
+    { version = "1.1.7", notes = { "Clarified the addon description and help text for WoW Forever biome tracking and terrain bonuses." } },
     { version = "1.1.6", notes = { "Show the purple CurseForge artwork in the addon list and options header." } },
     {
         version = "1.1.5",
