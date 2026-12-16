@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Version: 1.1.7
+## Version: 1.1.8
 ## Title: |cff8b1538RGX|r |cffffffff|| Terrain Indicator|r
-## Notes: Compact WoW Forever biome tracker & HUD showing your active biome, Day/Night/Water conditions, and biome-synergy trinket and gear eligibility. |n|r  |cff58be81/ttd -|r Open options panel
+## Notes: Compact WoW Forever biome tracker and HUD showing your active biomes and optional Day, Night, and Water conditions. |n|r  |cff58be81/ttd -|r Open options panel
 ## Author: DonnieDice
 ## Category: RGX
 ## Group: RGX
