@@ -2,9 +2,9 @@
 
 **A compact, persistent WoW Forever biome indicator and terrain-buff HUD.** Requires [RGX-Framework](https://gitlab.dicematrix.cloud/rgxmods/warcraft/RGX-Framework) and the Forever client (Interface 16001).
 
-World of Warcraft Forever items, trinkets, rings, and cloaks gain amplified area bonuses in matching biomes and Day/Night/Water conditions, but the game does not show which biome you are currently standing in. **RGX | Terrain Indicator** works as a lightweight biome tracker that places one small buff-style tile on screen per active zone, subzone, dungeon, or raid biome (plus optional Day, Night, and Water tiles). Each tile identifies the biome and confirms that biome-synergy gear and trinket bonuses keyed to it are eligible there.
+**RGX | Terrain Indicator** places one small buff-style tile on screen per active zone, subzone, dungeon, or raid biome. Optional Day, Night, and Water tiles show your current environment.
 
-There are no notifications, zone-title banners, equipment lists, or gear-swap gimmicks. A standard suite minimap button opens options; the biome HUD is the whole product.
+A standard suite minimap button opens options. The HUD stays quiet, with no notifications or zone-title banners.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -14,9 +14,13 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap gi
 
 ## Release notes
 
+### v1.1.8
+
+- Updated the HUD, options, and addon descriptions to describe the biomes and environment conditions they report.
+
 ### v1.1.7
 
-- Clarified the addon description and help text for WoW Forever biome tracking and terrain bonuses.
+- Updated the addon description and help text for WoW Forever biome tracking.
 
 ### v1.1.6
 
@@ -58,7 +62,7 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap gi
 
 ### v1.0.0
 
-- Added a compact, locked-by-default HUD for WoW Forever biomes and terrain-dependent gear eligibility.
+- Added a compact, locked-by-default HUD for WoW Forever biomes.
 - Added live tile previews, 12 display presets, and profiles in Blizzard Settings.
 - Added Ctrl+left-drag to move the HUD and Alt+left-click to open Settings.
 
@@ -73,7 +77,7 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap gi
 - **50–200% scale** affects icons, text and spacing together. The unlocked corner handle scales the whole HUD, so it never leaves blank width.
 - **Background opacity** affects backgrounds only — icons and text stay fully opaque.
 - **Unknown terrain hides the HUD** instead of claiming a biome.
-- **Tile tooltips** show the full biome name and its equipment-bonus eligibility.
+- **Tile tooltips** show the full biome or condition name.
 
 ### Display styles
 
@@ -161,7 +165,7 @@ Competitor research covered Biome Ahead/BiomeInfo, BiomeBadges and Biome Trinket
 
 - The client cannot identify an unnamed room with no matching area, map or instance identity. Use `/ttd debug` and a custom binding rather than guessing.
 - Area and biome data can change between builds. Regenerate `data/areas.lua` with fresh wago.tools CSV exports when required.
-- Eligibility text is biome-level, not an item-by-item combat evaluation. Terrain Indicator does not inspect or manage equipment.
+- The HUD shows the world conditions you can use to make decisions. It does not read equipped items or verify whether an item effect is active.
 - Retail and other Classic clients are not supported by this Forever-only addon.
 
 ## Development and validation

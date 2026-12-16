@@ -582,6 +582,7 @@ end
 -- Debug is modular: the master switch gates all output, and each scope can be
 -- selected independently. Scope keys are stable debug categories, not UI text.
 Terrain.CHANGELOG = {
+    { version = "1.1.8", notes = { "Updated the HUD, options, and addon descriptions to describe the biomes and environment conditions they report." } },
     { version = "1.1.7", notes = { "Clarified the addon description and help text for WoW Forever biome tracking and terrain bonuses." } },
     { version = "1.1.6", notes = { "Show the purple CurseForge artwork in the addon list and options header." } },
     {
@@ -1050,7 +1051,6 @@ function addon:RenderTiles(host, biomes, width, opts)
                 if not widget._biome or type(GameTooltip) ~= "table" then return end
                 GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
                 GameTooltip:AddLine(Terrain.BiomeLabel(widget._biome))
-                GameTooltip:AddLine("Terrain-dependent equipment bonuses keyed to this biome are eligible here.", 0.75, 0.75, 0.75, true)
                 if host._click then
                     GameTooltip:AddLine("Ctrl + left-drag to move; Alt + left-click for options.", 0.75, 0.75, 0.75, true)
                 end
@@ -1654,11 +1654,10 @@ function addon:BuildConditionsTab(frame)
     B.addToggle(environment, "envNight", "Night", true)
     B.addToggle(environment, "envDay", "Day", true)
     B.addToggle(environment, "envWater", "In or on water", true)
-    B.addNote(environment, "Separate from biomes. Forever gear often doubles a bonus at night, during the day, or in water.")
+    B.addNote(environment, "Show whether it is day or night and whether you are in or on water.")
 
-    local about = B.addCard(2, "Conditional bonuses")
-    B.addNote(about, "Conditional gear bonuses use the same tags: forest and grassland, marsh and swamp, desert, wasteland, haunted, volcanic, mountainous, snowy, cavern and underground, city, night, day, and water.")
-    B.addNote(about, "Biome tiles come from the world map data. Night, day and water come from the environment detection above.")
+    local about = B.addCard(2, "What the tiles show")
+    B.addNote(about, "Biome tiles show the terrain at your current location. Environment tiles show Day, Night, and Water separately.")
 
     B.finish(300)
 end
@@ -1834,7 +1833,7 @@ function addon:BuildOptionsPanel()
         -- Professions red pair. The lighter half is used for text and controls
         -- so the panel stays readable on the dark surface.
         icon = "Interface\\AddOns\\RGX-Framework\\media\\square.tga",
-        subtitle = "Terrain-dependent gear, visible at a glance",
+        subtitle = "WoW Forever biomes and conditions at a glance",
         author = "DonnieDice",
         website = "|cff7289daDiscord:|r |cffffd700discord.gg/N7kdKAHVVF|r",
         width = 840,
