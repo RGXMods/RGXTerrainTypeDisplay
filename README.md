@@ -14,6 +14,14 @@ There are no notifications, zone-title banners, equipment lists, or gear-swap gi
 
 ## Release notes
 
+### v1.1.7
+
+- Clarified the addon description and help text for WoW Forever biome tracking and terrain bonuses.
+
+### v1.1.6
+
+- Added purple CurseForge artwork to the addon list and options header.
+
 ### v1.1.5
 
 - The AddOns list uses the shared framework mark and the panel header uses the square mark. Round art stays on the minimap button and chat icon.
